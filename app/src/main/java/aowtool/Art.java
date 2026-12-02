@@ -256,7 +256,11 @@ public class Art {
         if (AowMap.isWall(kind)) return kindImage(kind, isEnemyKind(kind));
         int real = AowMap.realKind(kind);                  // purple 'red-type' records (108..114) draw their real kind
         boolean enemy = AowMap.ownerOf(record) == 1;
-        if (enemy && real >= 0 && real <= 7) return enemyPlayerKindTinted(real);
+        if (enemy && real >= 0 && real <= 7) {
+            // Jar carries a green clone of player building sheet 5 -> draw the real art, no tint needed.
+            if (enemySheet.length > 5 && enemySheet[5] != 5) return kindImage(real, true);
+            return enemyPlayerKindTinted(real);
+        }
         return kindImage(real, enemy);
     }
 
