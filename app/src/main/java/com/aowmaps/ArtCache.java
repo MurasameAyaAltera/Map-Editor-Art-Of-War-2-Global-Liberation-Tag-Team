@@ -86,7 +86,7 @@ final class ArtCache {
         Integer k = Integer.valueOf(kind);
         Spr s = blds.get(k);
         if (s == null) {
-            s = wrap(aowtool.AowMap.isVirtual(kind) ? art.kindImage(aowtool.AowMap.realKind(kind), false) : art.kindImage(kind));
+            s = wrap(aowtool.AowMap.isVirtual(kind) ? art.kindImage(new int[]{kind, 0, 0, 0}) : art.kindImage(kind));
             blds.put(k, s);
         }
         return s == NONE ? null : s;

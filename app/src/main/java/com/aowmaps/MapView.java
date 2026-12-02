@@ -520,7 +520,7 @@ public class MapView extends View {
             int[] f = AowMap.footprint(b[0]);
             if (b[1] + f[0] < x0 - 1 || b[1] > x1 + 1 || b[2] + f[1] < y0 - 1 || b[2] > y1 + 1) continue;
             int dk = AowMap.displayKind(b);
-            String label = AowMap.isVirtual(dk) ? AowMap.realKind(dk) + "P" : String.valueOf(dk);
+            String label = AowMap.isVirtual(dk) ? AowMap.realKind(dk) + (AowMap.owner(dk) == 0 ? "P" : "M") : String.valueOf(dk);
             int bg = AowMap.ownerOf(b) == 0 ? 0xDD6A1B9A : 0xDD2E7D32;
             idLabel(c, label, offX + (b[1] + f[0] / 2f) * cw, offY + (b[2] + f[1] / 2f) * chh, size, bg);
         }
@@ -670,8 +670,8 @@ public class MapView extends View {
             int[] b = map.buildings.get(i);
             int[] f = AowMap.footprint(b[0]);
             if (b[1] + f[0] >= x0 - 1 && b[1] <= x1 + 1 && b[2] + f[1] >= y0 - 1 && b[2] <= y1 + 6) {
-                // keep the owner flip for flipped kinds 0..7 (displayKind only maps 8..14 to the virtual 108..114,
-                // which already encode the owner, so their group byte must NOT carry the flip again)
+                // displayKind maps every flipped building to a virtual 100..114 id, which already encodes the owner,
+                // so its group byte must NOT carry the flip again
                 int dk = AowMap.displayKind(b);
                 int g = AowMap.isVirtual(dk) ? AowMap.groupOf(b) : b[3];
                 visibleB.add(new int[]{dk, b[1], b[2], g, i});
@@ -745,7 +745,7 @@ public class MapView extends View {
     }
 
     public static String describeBuilding(int[] b) {
-        int k = AowMap.displayKind(b);           // 108..114 = red-type building owned by the player (ungu)
+        int k = AowMap.displayKind(b);           // 100..107 = player-type owned by the enemy (hijau), 108..114 = red-type owned by the player (ungu)
         int[] f = AowMap.footprint(k);
         int hp = AowMap.buildingHp(k);
         return AowMap.kindName(k) + " (" + (AowMap.ownerOf(b) == 0 ? "pemain" : "musuh") + ", "

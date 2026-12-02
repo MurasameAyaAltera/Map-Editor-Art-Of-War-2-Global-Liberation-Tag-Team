@@ -591,7 +591,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
             p.setStyle(Paint.Style.FILL);
             p.setShadowLayer(dp(2), 0, 0, Color.BLACK);
             p.setColor(Color.WHITE);
-            c.drawText(isBld && AowMap.isVirtual(id) ? AowMap.realKind(id) + " (P)" : String.valueOf(id), dp(3), dp(11), p);
+            c.drawText(isBld && AowMap.isVirtual(id) ? AowMap.realKind(id) + (AowMap.owner(id) == 0 ? " (P)" : " (M)") : String.valueOf(id), dp(3), dp(11), p);
             if (isBld) {
                 p.setTextSize(dp(9));
                 c.drawText(AowMap.buildingName(id), dp(3), h - dp(13), p);
@@ -1474,7 +1474,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
                         }
                         if (!moved && g == dg) return;
                         view.checkpoint();
-                        // a UI kind 108..114 is stored as kind 8..14 + the owner-flip flag in the group byte
+                        // a UI kind 100..114 is stored as kind 0..14 + the owner-flip flag in the group byte
                         b[0] = AowMap.realKind(k); b[1] = x; b[2] = y;
                         int flip = k == dk ? b[3] & AowMap.OWNER_FLIP : AowMap.isVirtual(k) ? AowMap.OWNER_FLIP : 0;
                         b[3] = g | flip;
