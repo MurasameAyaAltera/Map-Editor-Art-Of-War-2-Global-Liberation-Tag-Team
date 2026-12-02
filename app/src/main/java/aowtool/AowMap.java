@@ -108,17 +108,18 @@ public class AowMap {
     /** Group-byte flag: owner of the building is the opposite of kind/8 (see class comment). */
     public static final int OWNER_FLIP = 0x80;
     /**
-     * Palette / UI ids 108..114 = "kind 8..14 owned by the PLAYER" (stored as kind 8..14 with group | OWNER_FLIP).
+     * Palette / UI ids 100..114 = flipped-owner buildings (stored as kind id-100 with group | OWNER_FLIP):
+     * 100..107 = player buildings 0..7 owned by the ENEMY (green), 108..114 = red-type 8..14 owned by the PLAYER (purple).
      * They never appear in a map's building list; {@link #displayKind} converts a stored building to this id.
      */
-    public static final int VK_FIRST = 108, VK_LAST = 114, VK_SHIFT = 100;
+    public static final int VK_FIRST = 100, VK_LAST = 114, VK_SHIFT = 100;
 
     public static boolean isVirtual(int kind) { return kind >= VK_FIRST && kind <= VK_LAST; }
-    /** Real kind byte of a UI kind (virtual 108..114 -> 8..14). */
+    /** Real kind byte of a UI kind (virtual 100..114 -> 0..14). */
     public static int realKind(int kind) { return isVirtual(kind) ? kind - VK_SHIFT : kind; }
-    /** UI kind of a stored building {kind,x,y,group}: 108..114 when it is a flipped (player-owned) red-type building. */
+    /** UI kind of a stored building {kind,x,y,group}: 100..114 when its owner is flipped (enemy 0..7 / player 8..14). */
     public static int displayKind(int[] b) {
-        return (b[3] & OWNER_FLIP) != 0 && b[0] >= 8 && b[0] <= 14 ? b[0] + VK_SHIFT : b[0];
+        return (b[3] & OWNER_FLIP) != 0 && b[0] >= 0 && b[0] <= 14 ? b[0] + VK_SHIFT : b[0];
     }
     /** AI group (0..2) of a stored building, without the owner flag. */
     public static int groupOf(int[] b) { return b[3] & ~OWNER_FLIP & 255; }
@@ -129,8 +130,9 @@ public class AowMap {
     }
     public static final int MAX_PER_OWNER = 50;           // the game's slot limit per side (real buildings only)
 
-    /** Kinds offered in the palette: buildings 0..14, the same red-type 8..14 as player-owned (108..114), player walls 15..19, enemy walls 25..29. */
+    /** Kinds offered in the palette: buildings 0..14, player 0..7 as enemy-owned (100..107, green), red-type 8..14 as player-owned (108..114, purple), player walls 15..19, enemy walls 25..29. */
     public static final int[] PALETTE = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
+            100, 101, 102, 103, 104, 105, 106, 107,
             108, 109, 110, 111, 112, 113, 114,
             15, 16, 17, 18, 19, 25, 26, 27, 28, 29};
 
@@ -146,7 +148,7 @@ public class AowMap {
 
     /** 0 = player, 1 = enemy. */
     public static int owner(int kind) {
-        if (isVirtual(kind)) return 0;          // player-owned red-type building
+        if (isVirtual(kind)) return 1 - realKind(kind) / 8;   // flipped: 100..107 enemy-owned, 108..114 player-owned
         if (kind < KINDS) return kind / 8;
         return (kind - WALL_FIRST) / 10;
     }
@@ -187,7 +189,7 @@ public class AowMap {
     /** Short description of a kind, e.g. "Peluncur Rudal (tipe 7)" or "Tembok tipe 27". */
     public static String kindName(int kind) {
         int real = realKind(kind);
-        if (isVirtual(kind)) return buildingName(real) + " (tipe " + real + ", versi pemain)";
+        if (isVirtual(kind)) return buildingName(real) + " (tipe " + real + (owner(kind) == 0 ? ", versi pemain)" : ", versi musuh)");
         if (isWall(kind)) return "Wall tipe " + kind;
         if (kind >= 0 && kind < NAME_ID.length) return NAME_ID[kind] + " (tipe " + kind + ")";
         return "Bangunan tipe " + kind;
@@ -198,7 +200,7 @@ public class AowMap {
         int[] f = footprint(kind);
         int hp = buildingHp(kind);
         String name = isWall(kind) ? "Wall" : buildingName(kind);
-        return name + " \u00b7 " + (owner(kind) == 0 ? "pemain" : "musuh") + (isVirtual(kind) ? " (versi pemain)" : "")
+        return name + " \u00b7 " + (owner(kind) == 0 ? "pemain" : "musuh") + (isVirtual(kind) ? (owner(kind) == 0 ? " (versi pemain)" : " (versi musuh)") : "")
                 + " \u00b7 " + f[0] + "x" + f[1] + (hp > 0 ? " \u00b7 HP " + hp : "");
     }
 
