@@ -1,0 +1,40 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.aowmaps'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.aowmod.gl.mapeditor'
+        minSdk 21
+        targetSdk 34
+        versionCode 38
+        versionName '1.7.7'
+    }
+    // Kunci tanda tangan tetap dari GitHub Secrets (disiapkan oleh .github/workflows/build.yml); tidak disimpan di repo.
+    // Build lokal tanpa variabel SIGNING_KEYSTORE memakai kunci debug biasa.
+    def keyPath = System.getenv('SIGNING_KEYSTORE')
+    if (keyPath) {
+        signingConfigs {
+            debug {
+                storeFile file(keyPath)
+                storeType 'pkcs12'
+                storePassword System.getenv('SIGNING_PASSWORD')
+                keyAlias 'aow2mod'
+                keyPassword System.getenv('SIGNING_PASSWORD')
+            }
+        }
+    }
+    // nama file APK hasil build: AoW2-GL-ModEditor-v1.4.2-debug.apk
+    applicationVariants.all { variant ->
+        variant.outputs.all {
+            outputFileName = "AoW2-GL-ModEditor-v${variant.versionName}-${variant.buildType.name}.apk"
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
