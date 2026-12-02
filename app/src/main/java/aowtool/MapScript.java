@@ -518,6 +518,8 @@ public final class MapScript {
     public static final int SPAWN_SWAP = 0x80;
     /** Spawn group meaning "player-owned units of the enemy (red) types". */
     public static final int GROUP_PLAYER_RED = SPAWN_SWAP | 3;
+    /** Spawn groups 128..130 = enemy-owned (AI group 0..2) units of the PLAYER (blue) types. */
+    public static final int ENEMY_PLAYER_TYPE_0 = SPAWN_SWAP;
 
     /** True when an event group is on the player side (bit 7, the unit-list swap, is ignored). */
     public static boolean isPlayerGroup(int g) { return (g & 127) >= 3; }
@@ -560,13 +562,15 @@ public final class MapScript {
     }
 
     /** Group numbers offered in the dialog. */
-    public static int[] groupValues() { return new int[]{0, 1, 2, 3, GROUP_PLAYER_RED}; }
+    public static int[] groupValues() {
+        return new int[]{0, 1, 2, ENEMY_PLAYER_TYPE_0, ENEMY_PLAYER_TYPE_0 + 1, ENEMY_PLAYER_TYPE_0 + 2, 3, GROUP_PLAYER_RED};
+    }
 
     /** Name of an event group: 0-2 = AI group of the enemy, 3 and up = player side (as op 27 uses it). */
     public static String groupLabel(int g) {
         if ((g & SPAWN_SWAP) != 0) {
             if ((g & 127) >= 3) return "pemain, unit MERAH (jenis musuh)" + (g == GROUP_PLAYER_RED ? "" : " grup " + (g & 127));
-            return "musuh grup " + (g & 127) + ", unit BIRU (jenis pemain)";
+            return "musuh grup AI " + (g & 127) + ", unit PEMAIN (jenis biru/ungu)";
         }
         if (g <= 2) return "grup AI " + g + " (musuh)";
         return "pemain (grup 3 ke atas)";
