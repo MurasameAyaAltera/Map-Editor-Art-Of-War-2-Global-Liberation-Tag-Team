@@ -1,0 +1,40 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Siapkan kunci tanda tangan
+        env:
+          KEY_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$KEY_B64" ] || [ -z "$SIGNING_PASSWORD" ]; then
+            echo "::error::Secret SIGNING_KEYSTORE_BASE64 atau SIGNING_PASSWORD belum diisi (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          printf '%s' "$KEY_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/signing.keystore" \
+            || { echo "::error::SIGNING_KEYSTORE_BASE64 rusak atau terpotong. Salin ulang seluruh isinya."; exit 1; }
+          keytool -list -keystore "$RUNNER_TEMP/signing.keystore" -storetype PKCS12 -storepass:env SIGNING_PASSWORD -alias aow2mod \
+            || { echo "::error::Kunci atau sandi tidak cocok. Salin ulang kedua secret."; exit 1; }
+      - name: Build debug APK
+        env:
+          SIGNING_KEYSTORE: ${{ runner.temp }}/signing.keystore
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: gradle assembleDebug --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AoW2-GL-ModEditor-apk
+          path: app/build/outputs/apk/debug/*.apk
