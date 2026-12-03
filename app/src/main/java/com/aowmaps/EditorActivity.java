@@ -1309,6 +1309,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
         final RadioButton[] side = choices(s3, new String[]{"Pemain", "Musuh"}, last.side);
         final SeekBar sCount = slider(s3, "Jumlah", "", 1, AowMap.MAX_PER_OWNER, last.buildingCount);
         final CheckBox cReplaceBld = check(s3, "Ganti bangunan lama pihak ini (tembok tetap)", last.replaceBuildings);
+        final CheckBox cEnemyTypes = check(s3, "Campur bangunan tipe pemain untuk musuh: Infantry Center, Vehicle Factory, Generator, Battle Bunker, Missile Turret (hanya sisi Musuh; produksi unit memakai patch produksi AI yang dipasang otomatis saat Simpan JAR)", last.enemyPlayerTypes);
         final CheckBox cVisible = check(s3, "Hanya di area yang terlihat di layar (x " + visible[0] + "-"
                 + (visible[0] + visible[2] - 1) + ", y " + visible[1] + "-" + (visible[1] + visible[3] - 1) + ")", genVisibleOnly);
 
@@ -1359,6 +1360,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
                         o.side = side[0].isChecked() ? 0 : 1;
                         o.buildingCount = value(sCount, 1);
                         o.replaceBuildings = cReplaceBld.isChecked();
+                        o.enemyPlayerTypes = cEnemyTypes.isChecked();
                         o.pathPoints = value(sPoints, 1);
                         o.pathDistance = dist[0].isChecked() ? 0 : dist[2].isChecked() ? 2 : 1;
                         o.safeGap = value(sGap, 0);

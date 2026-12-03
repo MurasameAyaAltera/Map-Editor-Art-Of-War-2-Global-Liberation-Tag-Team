@@ -131,6 +131,27 @@ public final class MapInfo {
                 default: break;
             }
         }
+        // enemy-owned Infantry Center (2) / Vehicle Factory (3): produced by the AI only with the "produksi AI" game patch,
+        // and (like Barracks / Factory) only for groups that have an op 20 event ("AI: atur jenis unit produksi grup")
+        int[] prod = new int[3];
+        int prodTotal = 0;
+        for (int[] bl : m.buildings) {
+            if (AowMap.isWall(bl[0]) || (bl[3] & AowMap.OWNER_FLIP) == 0 || (bl[0] != 2 && bl[0] != 3)) continue;
+            prodTotal++;
+            int g = AowMap.groupOf(bl);
+            if (g >= 0 && g < 3) prod[g]++;
+        }
+        if (prodTotal > 0) {
+            in.add(WARN, prodTotal + " Infantry Center / Vehicle Factory milik musuh (tipe 102 / 103): hanya memproduksi unit di JAR yang"
+                    + " memuat patch 'produksi AI' (dipasang otomatis saat Simpan JAR). Butuh listrik musuh cukup.");
+            for (int g = 0; g < 3; g++) {
+                if (prod[g] == 0) continue;
+                boolean spawn = false;
+                for (int[] e : script) if (e[0] == 20 && (e[5] & 127) == g) spawn = true;
+                if (scriptOk && !spawn)
+                    in.add(WARN, "Grup " + g + " punya " + prod[g] + " bangunan produksi musuh tipe pemain tetapi tidak ada event op 20 (atur jenis unit produksi grup) untuk grup itu: produksinya tidak aktif.");
+            }
+        }
         if (outB > 0) in.add(WARN, outB + " bangunan di luar batas peta: dilewati game.");
         if (outO > 0) in.add(WARN, outO + " objek di luar batas peta: dilewati game.");
         if (scriptOk && enemy > 0) {

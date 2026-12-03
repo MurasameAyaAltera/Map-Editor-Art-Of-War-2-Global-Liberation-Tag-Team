@@ -282,6 +282,12 @@ public class JarProject {
         return false;
     }
 
+    /** True when any map holds an enemy-owned Infantry Center / Vehicle Factory (kind 2 / 3 with the owner-flip flag): needs ClassPatcher.patchEnemyProduction. */
+    public boolean hasEnemyProducers() {
+        for (Entry e : maps) for (int[] bl : e.map.buildings) if ((bl[3] & AowMap.OWNER_FLIP) != 0 && (bl[0] == 2 || bl[0] == 3)) return true;
+        return false;
+    }
+
     /** True when any script has an op 27 spawn event with the unit-list swap flag (group byte bit 7). */
     public boolean hasSwappedSpawns() {
         for (Entry e : maps) for (int[] ev : MapScript.events(e.map.rest)) if (ev[0] == 27 && (ev[5] & MapScript.SPAWN_SWAP) != 0) return true;
@@ -317,12 +323,21 @@ public class JarProject {
         // spawn flag (group byte bit 7 of an op 27 event): player-owned units of the enemy (red) types, needs the patched script runner in class h
         byte[] runner = files.get("h.class");
         if (runner != null) {
+            byte[] patched = runner;
             try {
-                o.put("h.class", ClassPatcher.patchSpawnFlag(runner));
+                patched = ClassPatcher.patchSpawnFlag(patched);
             } catch (IOException ex) {
                 if (hasSwappedSpawns())
                     throw new IOException("Skrip berisi spawn unit merah untuk pemain (grup 128+) tetapi pemuat skrip game tidak bisa dipatch: " + ex.getMessage());
             }
+            // AI production for enemy-owned player-type buildings (Infantry Center / Vehicle Factory), same class h
+            try {
+                patched = ClassPatcher.patchEnemyProduction(patched);
+            } catch (IOException ex) {
+                if (hasEnemyProducers())
+                    throw new IOException("Peta berisi Infantry Center / Vehicle Factory milik musuh (tipe 102 / 103) tetapi kode produksi AI game tidak bisa dipatch: " + ex.getMessage());
+            }
+            if (patched != runner) o.put("h.class", patched);
         }
         ByteArrayOutputStream ib = new ByteArrayOutputStream();
         DataOutputStream d = new DataOutputStream(ib);

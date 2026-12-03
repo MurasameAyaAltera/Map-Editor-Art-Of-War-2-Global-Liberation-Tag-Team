@@ -43,6 +43,12 @@ public final class RandomGen {
         public int side = 1;
         public int buildingCount = 25;
         public boolean replaceBuildings = true;
+        /**
+         * Enemy buildings: also mix in player-type buildings owned by the enemy (UI ids 101, 102, 103, 105, 107: Generator, Infantry
+         * Center, Vehicle Factory, Battle Bunker, Missile Turret). Infantry Center / Vehicle Factory only produce units for the enemy
+         * AI in a jar that carries {@link ClassPatcher#patchEnemyProduction} (the editor adds it when the jar is saved).
+         */
+        public boolean enemyPlayerTypes = false;
         /** Buildings: {x, y, w, h} to build in, or null = around the existing base(s). */
         public int[] area;
         /** Rally points per AI group (1..4) and how far from the base (0 near, 1 middle, 2 forward). */
@@ -871,6 +877,9 @@ public final class RandomGen {
             {14, 26, 0}};
     private static final int[][] PLAYER_MIX = {{0, 3, 1}, {1, 30, 0}, {2, 10, 3}, {3, 10, 3}, {4, 4, 1}, {5, 22, 0},
             {6, 4, 1}, {7, 17, 0}};
+    /** Extra enemy mix entries: player-type buildings owned by the enemy (virtual kinds 101..107, see AowMap.OWNER_FLIP). */
+    private static final int[][] ENEMY_FLIPPED_MIX = {{101, 5, 0}, {102, 8, 3}, {103, 8, 3}, {105, 8, 0}, {107, 6, 0},
+            {100, 2, 1}, {104, 3, 1}, {106, 3, 1}};
     private static final int[] ENEMY_MUST = {10, 11, 9, 8, 14, 13};
     private static final int[] PLAYER_MUST = {0, 1, 2, 3};
 
@@ -884,11 +893,11 @@ public final class RandomGen {
      */
     private static final int[] POWER_USE = {0, 0, 2, 3, 2, 1, 1, 2, 0, 0, 2, 3, 2, 1, 1};
 
-    private static boolean isPlant(int kind) { return kind == 1 || kind == 9; }
+    private static boolean isPlant(int kind) { kind = AowMap.realKind(kind); return kind == 1 || kind == 9; }
 
     private static int plantKind(int side) { return side == 1 ? 9 : 1; }
 
-    private static int powerUse(int kind) { return kind >= 0 && kind < POWER_USE.length ? POWER_USE[kind] : 0; }
+    private static int powerUse(int kind) { kind = AowMap.realKind(kind); return kind >= 0 && kind < POWER_USE.length ? POWER_USE[kind] : 0; }
 
     private static boolean inList(int[] list, int kind) {
         for (int k : list) if (k == kind) return true;
@@ -942,6 +951,8 @@ public final class RandomGen {
     private static final class Base {
         int group, count, share;
         int[] area;
+        /** Enemy kinds planned for this base (player-type rules); null = use the normal composition. */
+        List<Integer> planned;
     }
 
     private int[] clip(int x0, int y0, int x1, int y1) {
@@ -954,7 +965,7 @@ public final class RandomGen {
     private int[] bounds(List<int[]> list, int side, int group) {
         int[] r = null;
         for (int[] b : list) {
-            if (AowMap.isWall(b[0]) || AowMap.ownerOf(b) != side || (group >= 0 && b[3] != group)) continue;
+            if (AowMap.isWall(b[0]) || AowMap.ownerOf(b) != side || (group >= 0 && AowMap.groupOf(b) != group)) continue;
             int[] f = AowMap.footprint(b[0]);
             if (r == null) r = new int[]{b[1], b[2], b[1] + f[0], b[2] + f[1]};
             r[0] = Math.min(r[0], b[1]); r[1] = Math.min(r[1], b[2]);
@@ -1041,7 +1052,7 @@ public final class RandomGen {
             for (int[] x : old) {
                 if (AowMap.isWall(x[0]) || AowMap.ownerOf(x) != side) continue;
                 int d = (x[1] - cx) * (x[1] - cx) + (x[2] - cy) * (x[2] - cy);
-                if (d < bd) { bd = d; b.group = x[3]; }
+                if (d < bd) { bd = d; b.group = AowMap.groupOf(x); }
             }
             b.share = 1;
             out.add(b);
@@ -1060,7 +1071,7 @@ public final class RandomGen {
                 else if (zone != null) bb = new int[]{Math.min(bb[0], zone[1]), Math.min(bb[1], zone[2]),
                         Math.max(bb[2], zone[1] + zone[3]), Math.max(bb[3], zone[2] + zone[4])};
                 b.area = clip(bb[0] - 2, bb[1] - 2, bb[2] + 2, bb[3] + 2);
-                for (int[] x : old) if (!AowMap.isWall(x[0]) && AowMap.ownerOf(x) == 1 && x[3] == g) b.share++;
+                for (int[] x : old) if (!AowMap.isWall(x[0]) && AowMap.ownerOf(x) == 1 && AowMap.groupOf(x) == g) b.share++;
                 if (b.share == 0) b.share = 1;
                 out.add(b);
             }
@@ -1090,8 +1101,8 @@ public final class RandomGen {
     /** @param hqLeft one element: how many more headquarters (kind 0 / 8) may be built on the whole side */
     private List<Integer> composition(Base base, int[][] mix, int[] must, int[] hqLeft) {
         List<Integer> kinds = new ArrayList<Integer>();
-        int[] have = new int[AowMap.KINDS];
-        for (int[] b : m.buildings) if (!AowMap.isWall(b[0]) && b[3] == base.group) have[b[0]]++;
+        int[] have = new int[AowMap.VK_LAST + 1];       // by UI kind (flipped buildings count under 100..114)
+        for (int[] b : m.buildings) if (!AowMap.isWall(b[0]) && AowMap.groupOf(b) == base.group) have[AowMap.displayKind(b)]++;
         for (int k : must) {
             if (kinds.size() >= base.count) break;
             if (isHq(k) && hqLeft[0] <= 0) continue;
@@ -1109,6 +1120,22 @@ public final class RandomGen {
         }
         balancePower(kinds, must);
         return kinds;
+    }
+
+    /** The enemy's building mix: the red types, plus (option) player types owned by the enemy. */
+    private int[][] enemyMix() {
+        if (!o.enemyPlayerTypes) return ENEMY_MIX;
+        int[][] r = new int[ENEMY_MIX.length + ENEMY_FLIPPED_MIX.length][];
+        System.arraycopy(ENEMY_MIX, 0, r, 0, ENEMY_MIX.length);
+        System.arraycopy(ENEMY_FLIPPED_MIX, 0, r, ENEMY_MIX.length, ENEMY_FLIPPED_MIX.length);
+        return r;
+    }
+
+    /** True for a building of the enemy that makes units for the AI: red Barracks / Factory, or an enemy-owned Infantry Center / Vehicle Factory. */
+    private static boolean isEnemyProducer(int[] b) {
+        int k = b[0];
+        if (k == 10 || k == 11) return AowMap.ownerOf(b) == 1;
+        return (k == 2 || k == 3) && AowMap.ownerOf(b) == 1;
     }
 
     private static boolean isHq(int kind) { return kind == 0 || kind == 8; }
@@ -1148,6 +1175,8 @@ public final class RandomGen {
         for (int[] b : old) if (isHq(b[0]) && AowMap.ownerOf(b) == side) hqBefore++;
         for (int[] b : m.buildings) if (isHq(b[0]) && AowMap.ownerOf(b) == side) hqKept++;
         int hqFree = Math.max(1, hqBefore) - hqKept;
+        boolean planEnemy = side == 1 && o.enemyPlayerTypes && total >= ENEMY_PLAN_MIN;
+        if (planEnemy) planEnemyBases(bases, total, hqFree);
 
         // Keep away from the other side: first try the requested distance; if too few buildings fit, lower it step by
         // step (never below the floor) and take the first distance where at least 90 % fit, else the best result.
@@ -1179,6 +1208,7 @@ public final class RandomGen {
                     : "Tidak ada tempat kosong untuk bangunan di area itu");
         }
         // placing can fail for some buildings (no room): make up for missing power, and as a last resort drop consumers
+        if (planEnemy) placed -= reconcileEnemy(bases, b0, foe, far, bestGap);   // before the power fix: it may add buildings
         int[] fix = fixPower(bases, foe, far, bestGap, b0);
         placed += fix[0] - fix[1];
         cleared += fix[2];
@@ -1201,6 +1231,178 @@ public final class RandomGen {
                 + placed + " ditaruh" + (placed < total ? " dari " + total + " (area penuh atau terlalu dekat)" : "")
                 + (cleared > 0 ? ", " + cleared + " objek penghalang dibuang" : "") + gapNote
                 + ", listrik " + pw[0] + " untuk " + pw[1] + (pw[0] < pw[1] ? " (masih kurang)" : ""));
+        if (side == 1 && o.enemyPlayerTypes) {
+            int prod = 0, other = 0;
+            for (int[] b : m.buildings) {
+                if (AowMap.isWall(b[0]) || (b[3] & AowMap.OWNER_FLIP) == 0 || AowMap.ownerOf(b) != 1 || contains(b0, b)) continue;
+                if (b[0] == 2 || b[0] == 3) prod++; else other++;
+            }
+            report.add("Bangunan musuh tipe pemain: " + prod + " Infantry Center / Vehicle Factory dan " + other
+                    + " lainnya. Produksi unit dari Infantry Center / Vehicle Factory musuh memakai patch 'produksi AI' (dipasang otomatis saat Simpan JAR)");
+        }
+    }
+
+    // ------------------------------------------------------------------ enemy plan with player types (Tahap 6)
+    /** Fewer buildings than this: the normal random mix is used (the rules need room for the pairs). */
+    private static final int ENEMY_PLAN_MIN = 8;
+    /** Pairs that stay equal in number: enemy-owned Infantry Center -> Barracks, Vehicle Factory -> Factory, Battle Bunker -> Bunker, Missile Turret -> Tower. */
+    private static final int[][] ENEMY_PAIRS = {{102, 10}, {103, 11}, {105, 13}, {107, 14}};
+    private static final int[] ENEMY_PAIR_WEIGHT = {8, 8, 8, 6};
+    /** Single optional buildings: red HQ (8), red Tech Research (12), enemy-owned type 6 (106, random). */
+    private static final int[] ENEMY_FREE = {8, 12, 106};
+    private static final int[] ENEMY_FREE_WEIGHT = {3, 4, 3};
+    /** Enemy-owned Generator (101) : Power Plant (9) = 40 : 60. */
+    private static final int ENEMY_GEN = 101, ENEMY_PP = 9, GEN_PERCENT = 40;
+
+    /**
+     * Plans the whole enemy side in one go (instead of base by base): the rules on counts are kept across all bases.
+     * Type 0 (100) and type 4 (104) are always there once; type 6 (106) is random; pairs and the Generator ratio are
+     * exact. The buildings are then handed to the bases by their share.
+     */
+    private void planEnemyBases(List<Base> bases, int total, int hqFree) {
+        List<List<Integer>> chosen = new ArrayList<List<Integer>>();
+        List<List<Integer>> fixed = new ArrayList<List<Integer>>();
+        fixed.add(new ArrayList<Integer>(Arrays.asList(100)));  // type 0: always
+        fixed.add(new ArrayList<Integer>(Arrays.asList(104)));  // type 4: always
+        int size = 2;
+        int target = total * (60 + rnd.nextInt(16)) / 100;       // 60..75 % consumers, the rest plants
+        boolean[] freeUsed = new boolean[ENEMY_FREE.length];
+        while (size < target) {
+            int[] w = new int[ENEMY_PAIRS.length + ENEMY_FREE.length];
+            int sum = 0;
+            for (int i = 0; i < ENEMY_PAIRS.length; i++) {
+                w[i] = size + 2 <= target ? ENEMY_PAIR_WEIGHT[i] : 0;
+                sum += w[i];
+            }
+            for (int j = 0; j < ENEMY_FREE.length; j++) {
+                boolean ok = !freeUsed[j] && size + 1 <= target && (ENEMY_FREE[j] != 8 || hqFree > 0);
+                w[ENEMY_PAIRS.length + j] = ok ? ENEMY_FREE_WEIGHT[j] : 0;
+                sum += w[ENEMY_PAIRS.length + j];
+            }
+            if (sum == 0) break;
+            int r = rnd.nextInt(sum), pick = 0;
+            for (int i = 0; i < w.length; i++) { r -= w[i]; if (r < 0) { pick = i; break; } }
+            if (pick < ENEMY_PAIRS.length) {
+                chosen.add(new ArrayList<Integer>(Arrays.asList(ENEMY_PAIRS[pick][0], ENEMY_PAIRS[pick][1])));
+                size += 2;
+            } else {
+                int j = pick - ENEMY_PAIRS.length;
+                freeUsed[j] = true;
+                chosen.add(new ArrayList<Integer>(Arrays.asList(ENEMY_FREE[j])));
+                size += 1;
+            }
+        }
+        // power: the consumers must not use more than the plants make; remove random units until they fit
+        while (true) {
+            int use = 0;
+            for (List<Integer> u : fixed) for (int k : u) use += powerUse(k);
+            for (List<Integer> u : chosen) for (int k : u) use += powerUse(k);
+            int plants = total - size;
+            if (plants * POWER_PER_PLANT >= use || chosen.isEmpty()) break;
+            List<Integer> gone = chosen.remove(rnd.nextInt(chosen.size()));
+            size -= gone.size();
+        }
+        int plants = total - size;
+        int gens = (plants * GEN_PERCENT + 50) / 100, pps = plants - gens;
+        List<List<Integer>> units = new ArrayList<List<Integer>>();
+        units.addAll(fixed);
+        units.addAll(chosen);
+        for (int i = 0; i < gens; i++) units.add(new ArrayList<Integer>(Arrays.asList(ENEMY_GEN)));
+        for (int i = 0; i < pps; i++) units.add(new ArrayList<Integer>(Arrays.asList(ENEMY_PP)));
+        Collections.shuffle(units, rnd);
+        Collections.sort(units, new Comparator<List<Integer>>() {
+            public int compare(List<Integer> p, List<Integer> q) { return q.size() - p.size(); }   // pairs first
+        });
+        for (Base b : bases) b.planned = new ArrayList<Integer>();
+        for (List<Integer> u : units) {
+            Base best = null;
+            for (Base b : bases) {
+                int free = b.count - b.planned.size();
+                if (free >= u.size() && (best == null || free > best.count - best.planned.size())) best = b;
+            }
+            if (best != null) { best.planned.addAll(u); continue; }
+            for (int k : u) {                             // no base has room for the whole unit: spread it
+                Base b = null;
+                for (Base x : bases)
+                    if (x.count - x.planned.size() > 0 && (b == null || x.count - x.planned.size() > b.count - b.planned.size())) b = x;
+                if (b != null) b.planned.add(k);
+            }
+        }
+        report.add("Rencana musuh tipe pemain: " + plants + " pembangkit (" + gens + " Generator : " + pps
+                + " Power Plant), " + size + " bangunan konsumen");
+    }
+
+    /** Kind for one extra plant: on the enemy side the Generator : Power Plant ratio (40 : 60) is kept. */
+    private int plantPick(int side) {
+        if (side != 1 || !o.enemyPlayerTypes) return plantKind(side);
+        int gens = 0, pps = 0;
+        for (int[] b : m.buildings) {
+            if (AowMap.isWall(b[0]) || AowMap.ownerOf(b) != 1) continue;
+            int k = AowMap.realKind(b[0]);
+            if (k == 1) gens++; else if (k == 9) pps++;
+        }
+        return gens * (100 - GEN_PERCENT) < pps * GEN_PERCENT ? ENEMY_GEN : ENEMY_PP;
+    }
+
+    /**
+     * Makes the enemy pairs equal (the extra buildings of the bigger one that were placed now are removed) and tries
+     * again to place a missing type 0 / type 4. Returns the number of buildings removed.
+     */
+    private int reconcileEnemy(List<Base> bases, List<int[]> before, int[] foe, double[] far, int gap) {
+        int removed = 0;
+        for (int[] pair : ENEMY_PAIRS) {
+            int na = countNew(before, pair[0]), nb = countNew(before, pair[1]);
+            while (na != nb) {
+                int big = na > nb ? pair[0] : pair[1];
+                if (!removeNew(before, big)) break;
+                if (na > nb) na--; else nb--;
+                removed++;
+            }
+        }
+        for (int kind : new int[]{100, 104}) {
+            if (countNew(before, kind) > 0 || countAll(kind) > 0) continue;
+            boolean done = false;
+            for (int gp : far == null ? new int[]{0} : gapSteps()) {          // a smaller safe gap is tried last
+                for (Base base : bases) {
+                    for (int grow = 0; grow <= 12 && !done; grow += 4) {
+                        if (grow > 0 && o.area != null) break;      // stay inside a hand-picked area
+                        int[] ar = clip(base.area[0] - grow, base.area[1] - grow, base.area[0] + base.area[2] + grow,
+                                base.area[1] + base.area[3] + grow);
+                        int r = place(kind, base.group, ar, foe, reference(ar), far, gp);
+                        if (r >= 0) { report.add("Tipe pemain " + (kind - 100) + " dipasang ulang di area yang tersisa"); done = true; }
+                    }
+                    if (done) break;
+                }
+                if (done) break;
+            }
+        }
+        if (removed > 0) report.add("Pasangan bangunan musuh disamakan: " + removed + " dibuang");
+        return removed;
+    }
+
+    private int countAll(int displayKind) {
+        int n = 0;
+        for (int[] b : m.buildings)
+            if (!AowMap.isWall(b[0]) && AowMap.ownerOf(b) == 1 && AowMap.displayKind(b) == displayKind) n++;
+        return n;
+    }
+
+    private int countNew(List<int[]> before, int displayKind) {
+        int n = 0;
+        for (int[] b : m.buildings)
+            if (!AowMap.isWall(b[0]) && AowMap.ownerOf(b) == 1 && AowMap.displayKind(b) == displayKind && !contains(before, b)) n++;
+        return n;
+    }
+
+    private boolean removeNew(List<int[]> before, int displayKind) {
+        for (int i = m.buildings.size() - 1; i >= 0; i--) {
+            int[] b = m.buildings.get(i);
+            if (!AowMap.isWall(b[0]) && AowMap.ownerOf(b) == 1 && AowMap.displayKind(b) == displayKind && !contains(before, b)) {
+                m.buildings.remove(i);
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -1222,7 +1424,7 @@ public final class RandomGen {
                     if (grow > 0 && o.area != null) break;
                     int[] ar = clip(base.area[0] - grow, base.area[1] - grow, base.area[0] + base.area[2] + grow,
                             base.area[1] + base.area[3] + grow);
-                    r = place(plantKind(side), base.group, ar, foe, ref, far, gap);
+                    r = place(plantPick(side), base.group, ar, foe, ref, far, gap);
                 }
             }
             if (r < 0) break;
@@ -1260,7 +1462,8 @@ public final class RandomGen {
     private int[] placeAll(List<Base> bases, int[] foe, double[] far, int gap, int[] hqLeft) {
         int side = o.side, placed = 0, cleared = 0;
         for (Base base : bases) {
-            List<Integer> kinds = composition(base, side == 1 ? ENEMY_MIX : PLAYER_MIX,
+            List<Integer> kinds = base.planned != null ? new ArrayList<Integer>(base.planned)
+                    : composition(base, side == 1 ? enemyMix() : PLAYER_MIX,
                     side == 1 ? ENEMY_MUST : PLAYER_MUST, hqLeft);
             // big buildings first while there is still room, but never drop the essential ones
             Collections.sort(kinds, new Comparator<Integer>() {
@@ -1306,7 +1509,7 @@ public final class RandomGen {
         return best;
     }
 
-    private static boolean isDefence(int kind) { return kind == 13 || kind == 14 || kind == 5 || kind == 7; }
+    private static boolean isDefence(int kind) { kind = AowMap.realKind(kind); return kind == 13 || kind == 14 || kind == 5 || kind == 7; }
 
     /** Places one building; returns how many objects had to be removed for it, or -1 when there is no spot. */
     private int place(final int kind, int group, int[] ar, int[] foe, int ref, double[] far, int gap) {
@@ -1343,7 +1546,8 @@ public final class RandomGen {
                     }
                 }
                 // factories need a free exit cell below their right corner (the default rally point)
-                if (ok && (kind == 10 || kind == 11 || kind == 2 || kind == 3)) {
+                int rk = AowMap.realKind(kind);
+                if (ok && (rk == 10 || rk == 11 || rk == 2 || rk == 3)) {
                     int ex = x + f[0] - 1, ey = y + f[1];
                     ok = in(ex, ey) && !blk[ey * w + ex] && !taken[ey * w + ex];
                     // ... and that exit must keep its distance too, otherwise the units stand there
@@ -1380,7 +1584,8 @@ public final class RandomGen {
             boolean[] foot = new boolean[w * h];
             mark(foot, x, y, f[0], f[1], 0);
             for (int i = m.objects.size() - 1; i >= 0; i--) if (overlaps(foot, m.objects.get(i))) m.objects.remove(i);
-            m.buildings.add(new int[]{kind, x, y, group});
+            if (AowMap.isVirtual(kind)) m.buildings.add(new int[]{AowMap.realKind(kind), x, y, (group & ~AowMap.OWNER_FLIP & 255) | AowMap.OWNER_FLIP});
+            else m.buildings.add(new int[]{kind, x, y, group});
             boolean[] now = blocked();
             boolean groundOk = true;
             for (int i = 0; i < w * h; i++) if (foot[i] && now[i]) groundOk = false;
@@ -1409,7 +1614,7 @@ public final class RandomGen {
         // the newest building must not wall in an older one of the same base
         for (int k = 0; k < m.buildings.size() - 1; k++) {
             int[] a = m.buildings.get(k);
-            if (AowMap.isWall(a[0]) || AowMap.ownerOf(a) != side || a[3] != b[3]) continue;
+            if (AowMap.isWall(a[0]) || AowMap.ownerOf(a) != side || AowMap.groupOf(a) != AowMap.groupOf(b)) continue;
             if (Math.abs(a[1] - b[1]) > 8 || Math.abs(a[2] - b[2]) > 8) continue;
             int[] g = AowMap.footprint(a[0]);
             boolean ok = false;
@@ -1445,7 +1650,7 @@ public final class RandomGen {
         for (int g = 0; g < 3; g++) {
             List<Integer> exits = new ArrayList<Integer>();
             for (int[] b : m.buildings) {
-                if ((b[0] != 10 && b[0] != 11) || b[3] != g) continue;
+                if (!isEnemyProducer(b) || AowMap.groupOf(b) != g) continue;
                 int[] f = AowMap.footprint(b[0]);
                 int c = snap(blk, b[1] + f[0] - 1, b[2] + f[1], 3);
                 if (c >= 0) exits.add(c);
@@ -1578,7 +1783,7 @@ public final class RandomGen {
         for (int g = 0; g < 3; g++) {
             List<Integer> exits = new ArrayList<Integer>();
             for (int[] b : m.buildings) {
-                if ((b[0] != 10 && b[0] != 11) || b[3] != g) continue;
+                if (!isEnemyProducer(b) || AowMap.groupOf(b) != g) continue;
                 int[] f = AowMap.footprint(b[0]);
                 int c = snap(blk, b[1] + f[0] - 1, b[2] + f[1], 3);
                 if (c >= 0) exits.add(c);
