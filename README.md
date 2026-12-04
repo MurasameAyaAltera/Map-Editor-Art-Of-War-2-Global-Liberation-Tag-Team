@@ -1,4 +1,4 @@
-# AoW2 Map Editor (Android)
+unit # AoW2 Map Editor (Android)
 
 Edit Map Art of War 2 - Global Liberation (.jar), tambah map baru, dan patch JAR agar map baru terbaca.
 <img width="1440" height="1491" alt="GL Map Editor" src="https://github.com/user-attachments/assets/a488d23e-a9fe-4461-8543-296a59ab598e" />
@@ -36,7 +36,7 @@ Edit Map Art of War 2 - Global Liberation (.jar), tambah map baru, dan patch JAR
 - Map yang tidak diubah ditulis byte-per-byte sama dengan aslinya.
 
 ## Batasan
-- Yang bisa diedit: terrain, objek dekorasi, bangunan, nama, skrip, Rally Point, Route, teks briefing. Zona AI dan fog tidak diedit langsung; ukuran map tidak bisa diubah.
+- Yang bisa diedit: terrain, objek dekorasi, bangunan, nama, skrip, Rally Point, Route, teks briefing, Zona AI. Fog tidak diedit langsung; ukuran map tidak bisa diubah.
 - Nama resmi tiap tipe bangunan tidak ada di JAR, jadi editor memakai nomor tipe + gambar.
 - Ada satu peta bawaan (Op. ke-14 dalam daftar) yang bangunannya sudah saling tumpang 1 sel dari game aslinya; itu dibiarkan.
 - Gambar tile/objek diambil dari JAR yang dibuka (tidak ada aset game di dalam APK). Jika JAR tidak punya `i0`/`d0`/`ml` atau gagal didekode, editor kembali memakai warna per ID.
