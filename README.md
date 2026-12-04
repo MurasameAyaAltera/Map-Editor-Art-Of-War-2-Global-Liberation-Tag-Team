@@ -1,4 +1,4 @@
-unit # AoW2 Map Editor (Android)
+# AoW2 Map Editor (Android)
 
 Edit Map Art of War 2 - Global Liberation (.jar), tambah map baru, dan patch JAR agar map baru terbaca.
 <img width="1440" height="1491" alt="GL Map Editor" src="https://github.com/user-attachments/assets/a488d23e-a9fe-4461-8543-296a59ab598e" />
