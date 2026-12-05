@@ -69,6 +69,9 @@ public class EditorActivity extends Activity implements MapView.Listener {
     private int roundTrip = 2;
     /** Script Map list: first visible row and its offset, kept so the list reopens where the user left it. */
     private int scriptListPos = 0, scriptListTop = 0;
+    /** Event dialog hidden while the person taps a map cell for its X / Y (null = not picking). */
+    private AlertDialog pickDialog;
+    private EditText pickX, pickY;
     private Button btnUnits, btnIds;
     private int mode = MapView.PAN;
     private int tile = 0, objType = 0, bldKind = 0;
@@ -637,6 +640,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
     }
 
     private void buildPalette() {
+        cancelPick();
         palette.removeAllViews();
         if (mode == MapView.PAN) { applyViewSelection(); return; }   // Geser: no palette
         if (mode == MapView.PATH) { buildPathPalette(); applyViewSelection(); return; }
@@ -1005,6 +1009,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
 
     @Override
     public void onScriptCell(int x, int y) {
+        if (pickDialog != null) { finishPick(x, y); return; }
         final AowMap m = entry.map;
         if (!m.scriptEditable()) { Toast.makeText(this, "Script Map ini tidak dikenali", Toast.LENGTH_LONG).show(); return; }
         final List<int[]> ev = m.script();
@@ -1038,6 +1043,32 @@ public class EditorActivity extends Activity implements MapView.Listener {
                 .show();
     }
 
+    /** Hides the event dialog so the person can tap a map cell; the tap fills X and Y (see finishPick). */
+    private void startPick(AlertDialog dlg, EditText fX, EditText fY) {
+        if (dlg == null) return;
+        pickDialog = dlg; pickX = fX; pickY = fY;
+        dlg.hide();
+        info.setText("Ketuk sel di peta untuk mengisi X,Y event (tombol Back = batal)");
+        toast("Ketuk sel di peta");
+    }
+
+    private void finishPick(int x, int y) {
+        AlertDialog dlg = pickDialog;
+        EditText fx = pickX, fy = pickY;
+        pickDialog = null; pickX = null; pickY = null;
+        fx.setText(String.valueOf(x));
+        fy.setText(String.valueOf(y));
+        info.setText("X=" + x + " Y=" + y + " dipilih.");
+        dlg.show();
+    }
+
+    /** Leaves pick mode without changing X / Y and brings the event dialog back. */
+    private void cancelPick() {
+        AlertDialog dlg = pickDialog;
+        pickDialog = null; pickX = null; pickY = null;
+        if (dlg != null) dlg.show();
+    }
+
     /** Add (index = -1) or edit one script event. The script runs strictly in order, so the position matters. */
     private void showEventDialog(final int index, int[] e0) { showEventDialog(index, e0, false); }
 
@@ -1065,6 +1096,13 @@ public class EditorActivity extends Activity implements MapView.Listener {
         });
         final EditText fX = numField(form, "X", e0[1]);
         final EditText fY = numField(form, "Y", e0[2]);
+        final AlertDialog[] self = new AlertDialog[1];
+        Button pick = new Button(this);
+        pick.setText("Pilih X,Y dari peta");
+        pick.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { startPick(self[0], fX, fY); }
+        });
+        form.addView(pick);
         // Op 27: what A spawns depends on the side, i.e. on the Grup field that is created below
         final ChoiceField[] grp = new ChoiceField[1];
         final int group0 = e0[5];
@@ -1109,6 +1147,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
             });
         }
         final AlertDialog dlg = b.create();
+        self[0] = dlg;
         if (fromList) {
             dlg.setOnDismissListener(new DialogInterface.OnDismissListener() {
                 public void onDismiss(DialogInterface d) { showScriptList(); }
@@ -1733,6 +1772,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
 
     @Override
     public void onBackPressed() {
+        if (pickDialog != null) { cancelPick(); return; }
         leave();
     }
 
