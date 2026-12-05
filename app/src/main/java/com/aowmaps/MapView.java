@@ -41,6 +41,8 @@ public class MapView extends View {
         void onScriptCell(int x, int y);
         /** ZONE mode: the person tapped cell (x,y); the activity shows the zone list / dialog. */
         void onZoneCell(int x, int y);
+        /** The map may have changed (after a touch): the activity checks power per side. */
+        void onMapChanged();
     }
 
     private static final float ASPECT = 2f / 3f;      // cell height / width (20/30)
@@ -1141,6 +1143,7 @@ public class MapView extends View {
             case MotionEvent.ACTION_UP:
                 if (!multi) firePending();      // a plain tap
                 pending = false;
+                if (listener != null) listener.onMapChanged();
                 if (mode == BLD_EDIT && !multi && selected >= 0 && listener != null) listener.onBuilding(selected);
                 moving = -1;
                 break;

@@ -885,13 +885,13 @@ public final class RandomGen {
 
     // ------------------------------------------------------------------ power
     /** Power one Generator (kind 1) / Power Plant (kind 9) makes: the game's start value (8 after the research). */
-    private static final int POWER_PER_PLANT = 6;
+    private static final int POWER_PER_PLANT = Power.PER_PLANT;
     /**
      * Power a building of kind 0..14 uses, from the game's resource table: Infantry Center / Barracks 2, Vehicle Factory /
      * Factory 3, Tech Research / Laboratory 2, Battle Bunker / Bunker 1, Spy Satellite / Tower 1, Missile Turret 2.
      * A building that does not fit into the power of its side shows the lightning icon and does not work.
      */
-    private static final int[] POWER_USE = {0, 0, 2, 3, 2, 1, 1, 2, 0, 0, 2, 3, 2, 1, 1};
+    private static final int[] POWER_USE = Power.USE;
 
     private static boolean isPlant(int kind) { kind = AowMap.realKind(kind); return kind == 1 || kind == 9; }
 
@@ -906,13 +906,7 @@ public final class RandomGen {
 
     /** {power made, power used} by every building of a side on the map (walls left out). */
     private int[] powerBalance(int side) {
-        int plants = 0, use = 0;
-        for (int[] b : m.buildings) {
-            if (AowMap.isWall(b[0]) || AowMap.ownerOf(b) != side) continue;
-            int k = AowMap.realKind(b[0]);
-            if (isPlant(k)) plants++; else use += powerUse(k);
-        }
-        return new int[]{plants * POWER_PER_PLANT, use};
+        return Power.balance(m, side);
     }
 
     /**

@@ -41,9 +41,13 @@ import aowtool.JarProject;
 import aowtool.MapInfo;
 import aowtool.MapScript;
 import aowtool.Passability;
+import aowtool.Power;
 import aowtool.RandomGen;
 
 public class EditorActivity extends Activity implements MapView.Listener {
+
+    /** Per sisi (0 pemain, 1 musuh): listrik sedang habis menurut pengecekan terakhir. */
+    private final boolean[] listrikHabis = new boolean[2];
     private JarProject.Entry entry;
     private JarProject project;          // the opened JAR, or the single-map project of "Edit map langsung"
     private boolean direct;              // true = no JAR behind this map: it is saved as a raw map file
@@ -228,6 +232,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
         view.setListener(this);
         view.setMap(m);
         view.setArt(art);
+        cekListrik();                       // a map that opens already short of power is announced too
         root.addView(view, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         info = new TextView(this);
@@ -236,8 +241,8 @@ public class EditorActivity extends Activity implements MapView.Listener {
         root.addView(info);
 
         LinearLayout bottom = new LinearLayout(this);
-        addBtn(bottom, "Undo", new View.OnClickListener() { public void onClick(View v) { view.undo(); updateTitle(); refreshToolLabels(); } });
-        addBtn(bottom, "Redo", new View.OnClickListener() { public void onClick(View v) { view.redo(); updateTitle(); refreshToolLabels(); } });
+        addBtn(bottom, "Undo", new View.OnClickListener() { public void onClick(View v) { view.undo(); updateTitle(); refreshToolLabels(); cekListrik(); } });
+        addBtn(bottom, "Redo", new View.OnClickListener() { public void onClick(View v) { view.redo(); updateTitle(); refreshToolLabels(); cekListrik(); } });
         addBtn(bottom, "Zoom +", new View.OnClickListener() { public void onClick(View v) { view.zoom(1.3f); } });
         addBtn(bottom, "Zoom -", new View.OnClickListener() { public void onClick(View v) { view.zoom(1f / 1.3f); } });
         addBtn(bottom, "Normal", new View.OnClickListener() { public void onClick(View v) { view.fit(); } });
@@ -471,7 +476,21 @@ public class EditorActivity extends Activity implements MapView.Listener {
                 + "  bangunan " + entry.map.buildings.size()
                 + (roundTrip == 0 ? "  round-trip byte-identik \u2713"
                         : roundTrip == 1 ? "  round-trip isi sama \u2713 (byte berbeda)"
-                        : roundTrip == 3 ? "  map baru/salinan, tulis ulang sama \u2713" : "  round-trip BERBEDA \u26a0"));
+                        : roundTrip == 3 ? "  map baru/salinan, tulis ulang sama \u2713" : "  round-trip BERBEDA \u26a0"))
+                + listrikTitle());
+    }
+
+    /** Peringatan listrik yang tampil di judul selama sebuah sisi masih kekurangan listrik. */
+    private String listrikTitle() {
+        if (view == null || view.getMap() == null) return "";
+        StringBuilder sb = new StringBuilder();
+        for (int side = 0; side <= 1; side++) {
+            int[] pw = Power.balance(view.getMap(), side);
+            if (pw[0] < pw[1])
+                sb.append("  \u26a0 Listrik ").append(side == 0 ? "Pemain" : "Musuh")
+                  .append(" habis (kurang ").append(pw[1] - pw[0]).append(")");
+        }
+        return sb.toString();
     }
 
     private void setMode(int m) {
@@ -1141,6 +1160,34 @@ public class EditorActivity extends Activity implements MapView.Listener {
 
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
 
+    // ------------------------------------------------------------------ listrik
+
+    @Override
+    public void onMapChanged() { cekListrik(); }
+
+    /**
+     * Memberi notifikasi saat listrik sebuah sisi habis (pembangkit lebih kecil dari pemakaian) dan saat kembali cukup.
+     * Hanya notifikasi: bangunan tetap bisa dipasang dan tidak dikunci.
+     */
+    private void cekListrik() {
+        if (view == null || view.getMap() == null) return;
+        AowMap cur = view.getMap();
+        for (int side = 0; side <= 1; side++) {
+            int[] pw = Power.balance(cur, side);
+            boolean habis = pw[0] < pw[1];
+            if (habis == listrikHabis[side]) continue;
+            listrikHabis[side] = habis;
+            String pihak = side == 0 ? "Pemain" : "Musuh";
+            if (habis) {
+                toast("Listrik " + pihak + " habis: pembangkit " + pw[0] + ", pemakaian " + pw[1]
+                        + " (kurang " + (pw[1] - pw[0]) + "). Bangunan tetap bisa dipasang.");
+            } else {
+                toast("Listrik " + pihak + " cukup lagi: pembangkit " + pw[0] + ", pemakaian " + pw[1] + ".");
+            }
+        }
+        if (title != null) updateTitle();   // the warning line stays on the title until power is enough
+    }
+
     /** Writes the current map as a raw map file (same bytes the JAR would contain for it). */
     private void exportMap() {
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -1409,6 +1456,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
                         view.applyGenerated(work);
                         updateTitle();
                         refreshToolLabels();
+                        cekListrik();
                         info.setText(ok + "\nSeed " + o.seed + ". Tekan Undo untuk membatalkan, atau Acak lagi untuk hasil lain.");
                     }
                 });
@@ -1482,6 +1530,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
                         b[3] = g | flip;
                         view.select(index);
                         info.setText(MapView.describeBuilding(b));
+                        cekListrik();
                     }
                 })
                 .setNeutralButton("Hapus", new DialogInterface.OnClickListener() {
@@ -1490,6 +1539,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
                         m.buildings.remove(index);
                         view.select(-1);
                         updateTitle();
+                        cekListrik();
                     }
                 })
                 .setNegativeButton("Batal", null)

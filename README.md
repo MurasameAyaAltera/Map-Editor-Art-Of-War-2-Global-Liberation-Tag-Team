@@ -381,6 +381,15 @@ Memperbaiki galat saat **Simpan JAR**: "Peta berisi bangunan ungu versi pemain (
 - Celah kosong di atas daftar map (layar utama) dihapus.
 - Tes desktop: `AowMap.blank()` diuji dengan map contoh bawaan, ukuran 20x20 sampai 120x120 dan kedua tileset. Hasil dibaca ulang dengan benar dan bisa diedit lagi. Build APK dan uji di game belum dilakukan untuk versi ini.
 
+## v1.8.0: Notifikasi listrik per pihak
+- **Notifikasi** muncul saat listrik sebuah pihak habis, yaitu Generator + Power Plant lebih kecil dari pemakaian bangunannya (tembok tidak dihitung). Pemain = sisi 0, Musuh = sisi 1.
+  - Pesan singkat (toast) muncul sekali saat status berubah: habis, lalu cukup lagi.
+  - Baris judul menampilkan peringatan selama listrik masih kurang, misalnya `⚠ Listrik Pemain habis (kurang 2)`, dan hilang sendiri begitu listrik cukup.
+  - Peringatan dihitung ulang setelah setiap sentuhan di peta, Undo/Redo, Acak, dan edit atau hapus bangunan lewat dialog. Map yang dibuka sudah kekurangan listrik langsung diberi tahu.
+- **Hanya notifikasi.** Bangunan tetap bisa dipasang, dipindah, dan diedit. Tidak ada yang dikunci.
+- Perhitungan listrik dipindah ke `aowtool/Power.java` dan dipakai bersama oleh notifikasi dan pengacak (`RandomGen`), sehingga keduanya selalu memakai angka yang sama: 6 listrik per Generator/Power Plant, pemakaian per tipe seperti di tabel resource game.
+- Build APK dan uji di perangkat belum dilakukan untuk versi ini.
+
 ## Produksi AI untuk bangunan tipe pemain milik musuh (Infantry Center / Vehicle Factory)
 - Game asli hanya membuat AI musuh memproduksi unit dari Barak / Pabrik merah (tipe 10 / 11). Patch `ClassPatcher.patchEnemyProduction` (class `h`, tiga titik: `h.J` dua kali, `h.p`, `h.q`; teknik goto ke blok di akhir kode, tidak ada offset yang bergeser) membuat Infantry Center (tipe 2) dan Vehicle Factory (tipe 3) berflag musuh (id UI 102 / 103) ikut memproduksi. Sisi musuh memakai tech level 1 tetap untuk kategori itu (Infantry Center: unit 0-2, Vehicle Factory: unit 3-6); pemain tidak berubah.
 - Penanda: konstanta `aowmod.enemyprod`. `hasEnemyProduction` juga mengenali JAR yang sudah dipatch dengan teknik yang sama tanpa penanda (`hasNativeEnemyProduction`). Pola byte dicari tepat sekali per titik dan field `gE`, `a`, `a.fh`, `b`, `e.bm` dicek lewat constant pool; kalau tidak cocok `IOException` dan class tidak diubah.
