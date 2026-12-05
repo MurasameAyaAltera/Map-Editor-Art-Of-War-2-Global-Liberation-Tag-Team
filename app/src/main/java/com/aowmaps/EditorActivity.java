@@ -1054,7 +1054,6 @@ public class EditorActivity extends Activity implements MapView.Listener {
         pickDialog = dlg; pickX = fX; pickY = fY;
         dlg.hide();
         info.setText("Ketuk sel di peta untuk mengisi X,Y event (tombol Back = batal)");
-        toast("Ketuk sel di peta");
     }
 
     private void finishPick(int x, int y) {
