@@ -358,7 +358,7 @@ public final class MapScript {
             case 26: return "AI: atur titik kumpul ke-a grup di (x,y)";
             case 27: return "Spawn unit di (x,y): a = kode, grup >= 3 = pemain";
             case 28: return "Tampilkan pesan nomor a (+ dasar misi)";
-            case 29: return "Tampilkan pesan baku #50 (a diabaikan)";
+            case 29: return "Tampilkan pesan baku #50; A disimpan sebagai offset teks layar (dugaan: teks tujuan misi)";
             case 30: return "AI: hapus unit produksi grup (A = 0 semua kelas pabrik)";
             case 31: return "AI: hentikan serangan berkala grup (kebalikan op 21)";
             case 32: return "AI: pilih gelombang serang a untuk grup";
@@ -367,7 +367,7 @@ public final class MapScript {
             case 35: return "Gerakkan semua unit grup ke (x,y)";
             case 36: return "Pindah kursor pemain dan kamera ke (x,y)";
             case 37: return "Buka kabut (x,y), radius a";
-            case 38: return "Syarat spawn berikutnya: unit pemain + a <= 50";
+            case 38: return "Izin spawn: bila unit pemain + A > 50, Op 27 berikutnya dilewati";
             case 39: return "Pesan tutorial a (+ dasar misi), hanya bila tutorial aktif";
             default: return "Op " + op + " (arti belum dipastikan)";
         }
@@ -427,8 +427,8 @@ public final class MapScript {
             case 21: return new int[]{1, 2, 3, 4};
             case 22: return new int[]{0, 2, 255};
             case 23: return new int[]{255, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
-            case 24: return new int[]{0};
-            case 25: return new int[]{0, 1, 52};
+            case 24: return new int[]{0, 1, 2, 51, 52};
+            case 25: return new int[]{0, 1, 51, 52};
             case 26: return range(0, 3);
             case 28: return new int[]{4, 5, 7, 8};
             case 29: return range(0, 3);
@@ -455,12 +455,11 @@ public final class MapScript {
             case 21: return attackIntervalLabel(a);
             case 22: return "diabaikan game (hanya penanda; Op 23 mencari label ini)";
             case 23: return a == 255 ? "ulang terus-menerus" : "ulang " + a + " kali";
-            case 24: return a == 0 ? "aturan menang normal (musnahkan semua unit dan bangunan musuh)" : "aturan menang khusus (2 = menang langsung)";
-            case 25: return a == 0 ? "kalah bila semua unit dan bangunan pemain habis"
-                    : a == 1 ? "kalah langsung (perkiraan)" : "tidak kalah karena kehabisan unit/bangunan (nilai peta bawaan: 52)";
+            case 24: return winRuleLabel(a);
+            case 25: return loseRuleLabel(a);
             case 26: return "titik kumpul ke-" + a + " (maks 4 per grup)";
             case 28: case 34: case 39: return "pesan nomor " + a + " + dasar misi (teks belum dipetakan)";
-            case 29: return "diabaikan game (selalu pesan #50)";
+            case 29: return "disimpan sebagai offset teks layar (dugaan: teks tujuan misi); peta bawaan memakai 0-3; pesan #50 tetap tampil";
             case 30: return a == 0 ? "kedua kelas pabrik" : a == 1 ? "hanya " + PROD_BLD[0] : "hanya " + PROD_BLD[1];
             case 31: return "diabaikan";
             case 32: return "gelombang serang #" + a;
@@ -468,9 +467,34 @@ public final class MapScript {
             case 35: return "diabaikan game";
             case 36: return "diabaikan game";
             case 37: return "radius " + a + " sel";
-            case 38: return "sisakan " + a + " slot unit pemain (maks total 50)";
+            case 38: return "bila unit pemain + " + a + " > 50: Op 27 berikutnya dilewati; bila muat: spawn jalan, "
+                    + "event sesudah Op 27 itu dilewati, lalu izin dihapus";
             default: return "arti belum dipastikan";
         }
+    }
+
+    // ------------------------------------------------------------------ op 24 / 25: win and lose rules
+    //
+    // Read from h.B() (op 24 stores iq = A, op 25 stores ir = A in h.C()) and h.j(int) (called when a unit dies; gs = 1 win,
+    // gs = 2 lose). iq / ir are signed bytes. Win (an enemy unit died): A = 0 -> no enemy units and no buildings left;
+    // A = 1 -> every enemy unit of category 0 (r[s[94] + type] % 3 == 0) is dead; A > 50 -> the first A - 50 enemy unit slots
+    // are all dead; A = 2..50 -> no unit-based win. Op 24 with A = 2 also sets gs = 1 at once (instant win).
+    // Lose (a player unit died): same ladder, except A > 50 loses as soon as ANY of the first A - 50 player slots is dead.
+
+    private static String winRuleLabel(int a) {
+        if (a == 0) return "menang bila semua unit dan bangunan musuh habis (aturan normal)";
+        if (a == 1) return "menang bila semua unit musuh berkategori 0 mati (nama kategori belum dipastikan)";
+        if (a == 2) return "menang langsung";
+        if (a > 50 && a < 128) return "menang bila semua dari " + (a - 50) + " unit pertama musuh mati";
+        return "tidak ada syarat menang dari kematian unit (menang lewat cara lain)";
+    }
+
+    private static String loseRuleLabel(int a) {
+        if (a == 0) return "kalah bila semua unit dan bangunan pemain habis";
+        if (a == 1) return "kalah bila semua unit pemain berkategori 0 mati (nama kategori belum dipastikan)";
+        if (a > 50 && a < 128) return "kalah bila salah satu dari " + (a - 50) + " unit pertama pemain mati"
+                + (a == 52 ? " (nilai peta bawaan)" : "");
+        return "tidak ada syarat kalah dari kematian unit";
     }
 
     // ------------------------------------------------------------------ op 20: what the AI produces
