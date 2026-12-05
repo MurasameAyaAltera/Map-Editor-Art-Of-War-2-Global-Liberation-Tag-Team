@@ -350,8 +350,8 @@ public final class MapScript {
     public static String opName(int op) {
         switch (op) {
             case 20: return "AI: atur unit produksi grup (A = kelas pabrik*30 + kode unit)";
-            case 21: return "AI: atur mode grup (a)";
-            case 22: return "Label loop";
+            case 21: return "AI: mulai serangan berkala grup lewat Route (A = selang x200 tik)";
+            case 22: return "Label awal loop (tidak melakukan apa-apa, A tidak dipakai)";
             case 23: return "Ulang ke label (a kali, 255 = terus)";
             case 24: return "Awal: posisi kamera (x,y) + aturan menang a";
             case 25: return "Kredit awal: pemain = x*10, musuh = y*10; a = aturan kalah";
@@ -360,7 +360,7 @@ public final class MapScript {
             case 28: return "Tampilkan pesan nomor a (+ dasar misi)";
             case 29: return "Tampilkan pesan baku #50 (a diabaikan)";
             case 30: return "AI: hapus unit produksi grup (A = 0 semua kelas pabrik)";
-            case 31: return "AI: hapus mode grup";
+            case 31: return "AI: hentikan serangan berkala grup (kebalikan op 21)";
             case 32: return "AI: pilih gelombang serang a untuk grup";
             case 33: return "Perintah multi-fungsi grup (a memilih sub-perintah)";
             case 34: return "Teks kemenangan: pesan nomor a (+ dasar misi)";
@@ -452,6 +452,8 @@ public final class MapScript {
         if (aIsSpawn(op)) return spawnLabel(a, group);
         if (aIsTierUnit(op)) return productionLabel(a);
         switch (op) {
+            case 21: return attackIntervalLabel(a);
+            case 22: return "diabaikan game (hanya penanda; Op 23 mencari label ini)";
             case 23: return a == 255 ? "ulang terus-menerus" : "ulang " + a + " kali";
             case 24: return a == 0 ? "aturan menang normal (musnahkan semua unit dan bangunan musuh)" : "aturan menang khusus (2 = menang langsung)";
             case 25: return a == 0 ? "kalah bila semua unit dan bangunan pemain habis"
@@ -517,6 +519,23 @@ public final class MapScript {
               .append(" | ").append(PROD_COUNT[k][v % 3]).append(" unit");
         }
         return sb.toString();
+    }
+
+    // ------------------------------------------------------------------ op 21 / 22
+    //
+    // Read from h.B() (op 21 stores ix[group] = A and iy[group] = now), h.K() (every frame, per group with ix >= 0 and
+    // iy <= now: h(group), then iy = now + A * 200 + rand(200)) and h.h(int) (the periodic action). Op 31 sets ix[group] to
+    // -1 again. ix is a signed byte, so A >= 128 is negative and never fires.
+    // h.h(group) sends the group's idle units (alive, no route yet, not busy) on the attack routes of the Route menu:
+    // the units are cut into squads of about 12 and every squad takes one route at random. A group without a Route
+    // (iF[group] == 0) never moves, whatever A is. Op 22 does nothing itself (h.B() case 22 returns at once); op 23 walks
+    // back through the events until it meets an op 22, so A of op 22 is never read.
+
+    /** Name of op 21 value {@code a}: the attack wave of the group repeats every a * 200 .. a * 200 + 199 ticks. */
+    private static String attackIntervalLabel(int a) {
+        if (a >= 128) return "negatif di game: tidak pernah menyerang (sama seperti op 31)";
+        return "serang tiap " + (a * 200) + "-" + (a * 200 + 199) + " tik (= " + (a * 20) + "-" + (a * 20 + 19)
+                + " satuan Jeda), pertama kali langsung; butuh Route";
     }
 
     /** Op 33 sub-commands, read from h.E() (A selects the command; group = the AI group it acts on). */

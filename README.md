@@ -390,7 +390,9 @@ Memperbaiki galat saat **Simpan JAR**: "Peta berisi bangunan ungu versi pemain (
 - Perhitungan listrik dipindah ke `aowtool/Power.java` dan dipakai bersama oleh notifikasi dan pengacak (`RandomGen`), sehingga keduanya selalu memakai angka yang sama: 6 listrik per Generator/Power Plant, pemakaian per tipe seperti di tabel resource game.
 - Build APK dan uji di perangkat belum dilakukan untuk versi ini.
 
-## v1.8.1: Nama unit pada OP 20 (AI: atur unit produksi grup)
+## v1.8.1: Nama OP 20, OP 21, dan OP 22 pada dialog Script
+
+### OP 20 (AI: atur unit produksi grup)
 - Semua nilai **A** pada OP 20 sekarang punya nama. Tulisan "nama unit belum dipastikan" dihapus. Contoh: `32 - Barak: Infantry | Infantry Center: Assault Ranger | 10 unit`.
 - Dibaca dari bytecode `h.B()` (OP 20 menyimpan `iw[kelas][grup]`) dan `h.J()` (loop produksi AI), serta tabel di resource `a` (blob 110-115) pada JAR Global Liberation EN. Bukan dari editor lain.
 - Cara baca **A = kelas x 30 + kode** (kode 0-11):
@@ -402,7 +404,23 @@ Memperbaiki galat saat **Simpan JAR**: "Peta berisi bangunan ungu versi pemain (
   - Infantry Center / Vehicle Factory milik musuh (patch produksi AI di bawah) memakai urutan menu yang sama untuk unit pemain: Assault Ranger / Heavy Assault / Flamethrower, dan TM-40 Fortress / T-21 Hammer / T-22 Zeus / Missile Launcher. Nama keduanya ditulis di label.
 - Kode di atas 11 atau kelas di atas 2 tetap ditandai "di luar pola".
 - Kode (A) yang dipakai 15 peta bawaan: 1-7, 9-11, 31-41, dan 60-71. Semuanya cocok dengan pola ini.
-- Tes: paket `aowtool` dikompilasi dengan javac JDK 21 dan `PowerTest` pada JAR GL EN lolos (528 run, 0 pengecualian). Bagian Android (`EditorActivity`, `MapView`) belum dikompilasi, dan uji di perangkat belum dilakukan untuk versi ini.
+
+### OP 21 (AI: mulai serangan berkala grup lewat Route)
+- Sebelumnya hanya bernama "AI: atur mode grup (a)". Dibaca dari `h.B()` (OP 21 menyimpan `ix[grup] = A` dan `iy[grup] = sekarang`), `h.K()` (dijalankan tiap frame) dan `h.h(int)` (aksi berkalanya).
+- **A** adalah selang antar serangan: tiap **A x 200 sampai A x 200 + 199 tik** (acak), setara A x 20 sampai A x 20 + 19 satuan Jeda. Serangan pertama langsung berjalan saat event ini dieksekusi. Contoh: A = 1 berarti tiap 200-399 tik. Nilai yang dipakai peta bawaan: 1-4.
+- Pada tiap serangan, unit grup yang menganggur (hidup, belum punya jalur, tidak sedang sibuk) dikirim menyusuri **Route** (menu Route, bukan Rally Point). Grup besar dipecah menjadi regu sekitar 12 unit, dan tiap regu memilih satu Route secara acak. **Grup tanpa Route tidak pernah bergerak**, berapa pun nilai A-nya.
+- A di atas 127 dibaca game sebagai angka negatif, sehingga tidak pernah menyerang (sama seperti OP 31).
+- Game hanya memeriksa grup AI 0-2. 15 peta bawaan memakai OP 21 hanya untuk grup 0-2.
+- **OP 31** adalah pasangannya: menyetel `ix[grup] = -1` sehingga serangan berkala berhenti. Namanya diubah dari "AI: hapus mode grup" menjadi "AI: hentikan serangan berkala grup (kebalikan op 21)". OP 31 tidak dipakai di peta bawaan.
+
+### OP 22 (Label awal loop)
+- OP 22 **tidak melakukan apa-apa** (`h.B()` kasus 22 langsung `return`). Fungsinya hanya sebagai penanda: OP 23 mundur mencari OP 22 terdekat sebelumnya, lalu melanjutkan dari event sesudah penanda itu (OP 22 sendiri tidak dijalankan ulang).
+- **A pada OP 22 tidak pernah dibaca**. Nilai 0, 2, dan 255 yang tampak di peta bawaan (27x, 1x, 1x) tidak berpengaruh. Labelnya menjadi "diabaikan game".
+- Jeda OP 22 hanya berlaku pada putaran pertama, karena sesudah itu penanda dilewati.
+- Kalau OP 23 tidak menemukan OP 22 sebelumnya, ia mundur sampai event pertama.
+
+### Tes
+- Paket `aowtool` dikompilasi dengan javac JDK 21, nilai OP 20 / 21 / 22 pada 15 peta bawaan semuanya cocok dengan pola di atas, dan `PowerTest` pada JAR GL EN lolos (528 run, 0 pengecualian). Bagian Android (`EditorActivity`, `MapView`) belum dikompilasi, dan uji di perangkat belum dilakukan untuk versi ini.
 
 ## Produksi AI untuk bangunan tipe pemain milik musuh (Infantry Center / Vehicle Factory)
 - Game asli hanya membuat AI musuh memproduksi unit dari Barak / Pabrik merah (tipe 10 / 11). Patch `ClassPatcher.patchEnemyProduction` (class `h`, tiga titik: `h.J` dua kali, `h.p`, `h.q`; teknik goto ke blok di akhir kode, tidak ada offset yang bergeser) membuat Infantry Center (tipe 2) dan Vehicle Factory (tipe 3) berflag musuh (id UI 102 / 103) ikut memproduksi. Sisi musuh memakai tech level 1 tetap untuk kategori itu (Infantry Center: unit 0-2, Vehicle Factory: unit 3-6); pemain tidak berubah.
