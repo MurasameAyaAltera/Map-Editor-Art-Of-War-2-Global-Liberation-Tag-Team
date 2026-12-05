@@ -589,6 +589,46 @@ public class AowMap {
         return out;
     }
 
+    /** Smallest and largest side (in cells) accepted for a new map. */
+    public static final int MIN_NEW_SIDE = 20, MAX_NEW_SIDE = 120;
+
+    /**
+     * A new empty map of the given size, made from scratch. Every cell is terrain tile 0 (the loader's own default for
+     * cells a file does not cover) and walkable; there are no buildings, objects, AI zones, attack paths, routes,
+     * rally points or script events. The briefing keeps the template's number of text lines, all empty, and the
+     * tail after it is copied from the template, so the layout is the one the game reads. The template must be a
+     * map whose data this editor can read ({@link #briefing()} not null).
+     */
+    public static AowMap blank(int width, int height, int tileset, AowMap template) {
+        if (width < MIN_NEW_SIDE || height < MIN_NEW_SIDE || width > MAX_NEW_SIDE || height > MAX_NEW_SIDE)
+            throw new IllegalArgumentException("Ukuran harus " + MIN_NEW_SIDE + "-" + MAX_NEW_SIDE + " sel");
+        if (tileset < 0 || tileset > 255) throw new IllegalArgumentException("Tileset tidak valid");
+        if (template == null || !template.structured || template.briefing() == null)
+            throw new IllegalArgumentException("Tidak ada map contoh dengan format yang dikenali");
+        int[] L = MapScript.layout(template.rest);
+        if (L == null) throw new IllegalArgumentException("Format data map contoh tidak dikenali");
+        // 28 zero bytes = six empty lists of AI zones and wall rects, three attack-wave tables {0,0,x}, three empty
+        // rally-point lists, three empty route lists and an empty script (see MapScript.layout).
+        byte[] tail = java.util.Arrays.copyOfRange(template.rest, L[3], template.rest.length);
+        byte[] rest = new byte[28 + tail.length];
+        System.arraycopy(tail, 0, rest, 28, tail.length);
+        List<String> empty = new ArrayList<String>();
+        for (int i = 0; i < template.briefing().size(); i++) empty.add("");
+        byte[] r = Briefing.withStrings(rest, empty);
+        if (!empty.equals(Briefing.strings(r))) throw new IllegalArgumentException("Teks briefing contoh tidak bisa dikosongkan");
+
+        AowMap m = new AowMap();
+        m.base = 0xFF;
+        m.width = width;
+        m.height = height;
+        m.tileset = tileset;
+        m.tiles = new int[width * height];
+        m.fog = new byte[height * ((width - 1) / 32 + 1) * 4];   // all bits 0 = walkable
+        m.rest = r;
+        m.structured = true;
+        return m;
+    }
+
     public AowMap copy() {
         AowMap m = new AowMap();
         m.base = base; m.width = width; m.height = height; m.tileset = tileset;

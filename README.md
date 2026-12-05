@@ -7,7 +7,7 @@ Edit Map Art of War 2 - Global Liberation (.jar), tambah map baru, dan patch JAR
 ## Pemakaian
 1. **Buka JAR** -> pilih file game.
 2. Ketuk map untuk mengedit. Baris 1: Inspect / ID / Terrain / Pipette / Bucket (Isi Zona). Baris 2: Object+ / Object- / Build+ / Build- / Edit. Baris 3: Move / Remove / Unit / R-Point (Rally Point) / Route. Baris 4: Script / Zone / Text / Info. Cubit untuk zoom.
-3. **Map baru** menyalin map yang ada lalu bisa diedit.
+3. **Map baru**: pilih **Buat dari awal...** (isi nama, lebar, tinggi 20-120 sel, dan tileset; map kosong yang bisa diedit) atau **Salin dari map...** (salin map yang ada lalu bisa diedit).
 4. **Simpan JAR** -> jalankan JAR hasilnya di J2ME Loader.
 
 ## Bangunan dan unit
@@ -371,6 +371,14 @@ Memperbaiki galat saat **Simpan JAR**: "Peta berisi bangunan ungu versi pemain (
 - Map stok bawaan editor (`assets/game/maps`, dipakai mode **Edit map langsung**) disamakan dengan map1-15 dan `maps.idx` di JAR v7. `d0`, `i0`, `ml` sudah identik dengan JAR.
 - Dites pada JAR v7: 37 map terbaca (30 map + 7 kampanye), 30 file map ditulis ulang byte-identik, simpan berhasil, hanya `maps.idx` yang berubah (nomor versi +1), `e.class`/`h.class` tidak diubah; map baru berisi bangunan ungu versi pemain tersimpan dan terbaca ulang sama.
 
+
+## v1.7.9: Map baru dari awal, pilihan ukuran, dan celah atas dihapus
+- **Map baru** (menu 3) sekarang menampilkan dua pilihan:
+  - **Buat dari awal...**: isi nama, lebar, tinggi (20-120 sel), dan tileset (0 atau 1). Map kosong dibuat dengan tile 0 di semua sel, semua sel bisa dilewati, dan tanpa bangunan, objek, zona AI, jalur serang, rally point, atau skrip. Teks briefing mengikuti jumlah baris map contoh dengan isi kosong. Map langsung terbuka di editor. Kalau isian salah, dialog tetap terbuka.
+  - **Salin dari map...**: seperti sebelumnya, menyalin map yang sudah ada.
+- Batas 20-120 sel adalah pilihan editor, belum diuji sebagai batas game.
+- Celah kosong di atas daftar map (layar utama) dihapus.
+- Tes desktop: `AowMap.blank()` diuji dengan map contoh bawaan, ukuran 20x20 sampai 120x120 dan kedua tileset. Hasil dibaca ulang dengan benar dan bisa diedit lagi. Build APK dan uji di game belum dilakukan untuk versi ini.
 
 ## Produksi AI untuk bangunan tipe pemain milik musuh (Infantry Center / Vehicle Factory)
 - Game asli hanya membuat AI musuh memproduksi unit dari Barak / Pabrik merah (tipe 10 / 11). Patch `ClassPatcher.patchEnemyProduction` (class `h`, tiga titik: `h.J` dua kali, `h.p`, `h.q`; teknik goto ke blok di akhir kode, tidak ada offset yang bergeser) membuat Infantry Center (tipe 2) dan Vehicle Factory (tipe 3) berflag musuh (id UI 102 / 103) ikut memproduksi. Sisi musuh memakai tech level 1 tetap untuk kategori itu (Infantry Center: unit 0-2, Vehicle Factory: unit 3-6); pemain tidak berubah.

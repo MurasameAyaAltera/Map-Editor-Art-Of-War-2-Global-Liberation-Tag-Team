@@ -8,6 +8,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.text.InputType;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
@@ -15,6 +16,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -43,7 +45,7 @@ public class MainActivity extends Activity {
         Session.init(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(12), dp(24), dp(12), dp(12));
+        root.setPadding(dp(12), 0, dp(12), dp(12));
 
         status = new TextView(this);
         status.setTextSize(15);
@@ -88,7 +90,7 @@ public class MainActivity extends Activity {
         root.addView(list, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         btnNew = new Button(this);
-        btnNew.setText("3. Map baru (salin dari map lain)");
+        btnNew.setText("3. Map baru (buat dari awal / salin)");
         btnNew.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { newMap(); }
         });
@@ -156,7 +158,21 @@ public class MainActivity extends Activity {
         return r.length() == 0 ? "New Map" : r;
     }
 
+    /** Menu 3: choose between a blank map of a chosen size and a copy of an existing map. */
     private void newMap() {
+        final JarProject p = Session.project;
+        if (p == null) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Map baru")
+                .setItems(new String[]{"Buat dari awal...", "Salin dari map..."}, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        if (which == 0) askBlank(); else copyFromMap();
+                    }
+                })
+                .show();
+    }
+
+    private void copyFromMap() {
         final JarProject p = Session.project;
         if (p == null) return;
         String[] names = new String[p.maps.size()];
@@ -170,6 +186,88 @@ public class MainActivity extends Activity {
                     public void onClick(DialogInterface d, int which) { askName(which); }
                 })
                 .show();
+    }
+
+    /** Dialog for a new empty map: name, width, height and tileset. Stays open while the input is refused. */
+    private void askBlank() {
+        final JarProject p = Session.project;
+        if (p == null) return;
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(pad, pad / 2, pad, 0);
+
+        final EditText etName = new EditText(this);
+        etName.setHint("Nama map");
+        etName.setText("New Map");
+        form.addView(etName);
+
+        final EditText etW = new EditText(this);
+        etW.setHint("Lebar (sel)");
+        etW.setText("40");
+        etW.setInputType(InputType.TYPE_CLASS_NUMBER);
+        form.addView(etW);
+
+        final EditText etH = new EditText(this);
+        etH.setHint("Tinggi (sel)");
+        etH.setText("40");
+        etH.setInputType(InputType.TYPE_CLASS_NUMBER);
+        form.addView(etH);
+
+        final Spinner spTs = new Spinner(this);
+        spTs.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"Tileset 0", "Tileset 1"}));
+        form.addView(spTs);
+
+        TextView hint = new TextView(this);
+        hint.setText("Ukuran " + AowMap.MIN_NEW_SIDE + "-" + AowMap.MAX_NEW_SIDE + " sel. Semua sel berisi tile 0 dan bisa dilewati. "
+                + "Bangunan, unit, zona AI, dan skrip belum ada; tambahkan lewat editor.");
+        hint.setPadding(0, pad / 2, 0, 0);
+        form.addView(hint);
+
+        final AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Buat map dari awal")
+                .setView(form)
+                .setPositiveButton("Buat", null)
+                .setNegativeButton("Batal", null)
+                .create();
+        dlg.setOnShowListener(new DialogInterface.OnShowListener() {
+            public void onShow(DialogInterface d) {
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        int w, h;
+                        try {
+                            w = Integer.parseInt(etW.getText().toString().trim());
+                            h = Integer.parseInt(etH.getText().toString().trim());
+                        } catch (NumberFormatException ex) {
+                            Toast.makeText(MainActivity.this, "Lebar dan tinggi harus angka", Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        if (w < AowMap.MIN_NEW_SIDE || w > AowMap.MAX_NEW_SIDE || h < AowMap.MIN_NEW_SIDE || h > AowMap.MAX_NEW_SIDE) {
+                            Toast.makeText(MainActivity.this, "Ukuran harus " + AowMap.MIN_NEW_SIDE + "-" + AowMap.MAX_NEW_SIDE + " sel",
+                                    Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        AowMap template = null;
+                        for (JarProject.Entry e : p.maps) {
+                            if (e.map.briefing() != null) { template = e.map; break; }
+                        }
+                        try {
+                            AowMap m = AowMap.blank(w, h, spTs.getSelectedItemPosition(), template);
+                            JarProject.Entry e = p.add(sanitize(etName.getText().toString()), m);
+                            refresh();
+                            dlg.dismiss();
+                            Intent i = new Intent(MainActivity.this, EditorActivity.class);
+                            i.putExtra("idx", p.maps.indexOf(e));
+                            startActivity(i);
+                        } catch (Exception ex) {
+                            Toast.makeText(MainActivity.this, ex.getMessage(), Toast.LENGTH_LONG).show();
+                        }
+                    }
+                });
+            }
+        });
+        dlg.show();
     }
 
     private void askName(final int template) {
