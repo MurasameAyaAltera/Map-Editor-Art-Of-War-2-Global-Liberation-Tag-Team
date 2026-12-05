@@ -35,5 +35,5 @@ jobs:
         run: gradle assembleDebug --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: AoW2-GL-ModEditor-apk
+          name: GL Map Editpr
           path: app/build/outputs/apk/debug/*.apk
