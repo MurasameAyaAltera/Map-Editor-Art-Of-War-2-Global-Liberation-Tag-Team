@@ -476,7 +476,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
                 + "  bangunan " + entry.map.buildings.size()
                 + (roundTrip == 0 ? "  round-trip byte-identik \u2713"
                         : roundTrip == 1 ? "  round-trip isi sama \u2713 (byte berbeda)"
-                        : roundTrip == 3 ? "  map baru/salinan, tulis ulang sama \u2713" : "  round-trip BERBEDA \u26a0"))
+                        : roundTrip == 3 ? "  map baru/salinan, tulis ulang sama \u2713" : "  round-trip BERBEDA \u26a0")
                 + listrikTitle());
     }
 
