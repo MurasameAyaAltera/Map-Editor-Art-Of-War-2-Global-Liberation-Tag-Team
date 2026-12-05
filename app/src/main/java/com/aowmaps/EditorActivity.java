@@ -1054,6 +1054,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
         pickDialog = dlg; pickX = fX; pickY = fY;
         dlg.hide();
         info.setText("Ketuk sel di peta untuk mengisi X,Y event (tombol Back = batal)");
+        toast("Ketuk sel di peta");
     }
 
     private void finishPick(int x, int y) {
@@ -1120,7 +1121,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
         final EditText fB = numField(form, "Jeda (x10 tik)", e0[4]);
         final ChoiceField fG = new ChoiceField(this, form, "Grup (ketuk untuk memilih)", "Pilih Grup", e0[5],
                 0, 255, true, new ChoiceField.Source() {
-            public int[] values() { return MapScript.groupValues(); }
+            public int[] values() { return MapScript.groupValues(fOp.get(), fA.get()); }
             public String label(int v) { return MapScript.groupLabel(v); }
         });
         grp[0] = fG;
@@ -1164,7 +1165,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
                 final int pos = num(fPos, maxPos);
                 if (v[0] < 20 || v[0] > 39) { toast("Op harus 20-39"); return; }
                 for (int k = 1; k < 6; k++) if (v[k] < 0 || v[k] > 255) { toast("X, Y, A, Jeda, Grup harus 0-255"); return; }
-                if ((v[0] == 27 || v[0] == 24) && (v[1] >= m.width || v[2] >= m.height)) { toast("Posisi di luar peta"); return; }
+                if (v[0] == 27 && (v[1] >= m.width || v[2] >= m.height)) { toast("Posisi di luar peta"); return; }   // op 24: X,Y are score parameters, not a cell
                 if (pos < 1 || pos > maxPos) { toast("Urutan harus 1-" + maxPos); return; }
                 final int j = pos - 1;
                 boolean occupied = index < 0 ? j < n : j != index;

@@ -295,7 +295,7 @@ public final class RandomGen {
     private void collectKeys() {
         for (int[] e : m.script()) {
             int op = e[0];
-            if ((op == 27 || op == 24 || ((op == 35 || op == 36) && (e[1] != 0 || e[2] != 0))) && in(e[1], e[2]))
+            if ((op == 27 || ((op == 35 || op == 36) && (e[1] != 0 || e[2] != 0))) && in(e[1], e[2]))
                 scriptCells.add(new int[]{e[1], e[2]});
         }
         List<int[]> pts = new ArrayList<int[]>();

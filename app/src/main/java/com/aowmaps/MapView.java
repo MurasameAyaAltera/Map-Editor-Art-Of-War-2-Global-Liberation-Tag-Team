@@ -639,9 +639,10 @@ public class MapView extends View {
         }
     }
 
-    /** True for events whose x,y mean a place on the map (spawn, start camera, or any other op with real coordinates). */
+    /** True for events whose x,y mean a place on the map (spawn, or any other op with real coordinates). Op 24's x,y are score parameters, never a place. */
     public static boolean eventHasPlace(int[] e) {
-        if (e[0] == 27 || e[0] == 24) return true;
+        if (e[0] == 24) return false;
+        if (e[0] == 27) return true;
         return (e[1] != 0 || e[2] != 0) && !(e[1] == 100 && e[2] == 100);
     }
 
@@ -654,7 +655,7 @@ public class MapView extends View {
             if (e[1] < x0 - 1 || e[1] > x1 || e[2] < y0 - 1 || e[2] > y1) continue;
             float cx = offX + (e[1] + 0.5f) * cw, cy = offY + (e[2] + 0.5f) * chh;
             float r = Math.max(5f, Math.min(cw, chh * 1.5f) * 0.5f);
-            int col = e[0] == 27 ? (MapScript.isPlayerGroup(e[5]) ? 0xFF7B1FA2 : 0xFF2E7D32) : e[0] == 24 ? 0xFFF9A825 : 0xFF6D4C41;
+            int col = e[0] == 27 ? (MapScript.isPlayerGroup(e[5]) ? 0xFF7B1FA2 : 0xFF2E7D32) : 0xFF6D4C41;
             pp.setStyle(Paint.Style.FILL);
             pp.setColor(col);
             if (e[0] == 27) c.drawCircle(cx, cy, r, pp); else c.drawRect(cx - r, cy - r * 0.8f, cx + r, cy + r * 0.8f, pp);
