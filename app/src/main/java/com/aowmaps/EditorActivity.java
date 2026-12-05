@@ -969,6 +969,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
         } else {
             b.setItems(items, new DialogInterface.OnClickListener() {
                 public void onClick(DialogInterface d, int which) {
+                    saveScriptScroll(((AlertDialog) d).getListView());   // before the list goes away
                     List<int[]> now = m.script();
                     if (which < now.size()) showEventDialog(which, now.get(which), true);
                 }
@@ -981,18 +982,22 @@ public class EditorActivity extends Activity implements MapView.Listener {
         final AlertDialog dlg = b.create();
         // remember the scroll position whenever the list closes (item tapped, Tutup, Tambah, back)
         dlg.setOnDismissListener(new DialogInterface.OnDismissListener() {
-            public void onDismiss(DialogInterface d) {
-                ListView lv = dlg.getListView();
-                if (lv == null || lv.getChildCount() == 0) return;
-                scriptListPos = lv.getFirstVisiblePosition();
-                scriptListTop = lv.getChildAt(0).getTop() - lv.getPaddingTop();
-            }
+            public void onDismiss(DialogInterface d) { saveScriptScroll(dlg.getListView()); }
         });
         dlg.show();
-        ListView lv = dlg.getListView();
+        final ListView lv = dlg.getListView();
         if (lv != null && !ev.isEmpty()) {
-            lv.setSelectionFromTop(Math.max(0, Math.min(scriptListPos, ev.size() - 1)), scriptListTop);
+            final int pos = Math.max(0, Math.min(scriptListPos, ev.size() - 1)), top = scriptListTop;
+            lv.setSelectionFromTop(pos, top);
+            lv.post(new Runnable() { public void run() { lv.setSelectionFromTop(pos, top); } });   // again once laid out
         }
+    }
+
+    /** Remembers the first visible row of the Script Map list and how far it is scrolled. */
+    private void saveScriptScroll(ListView lv) {
+        if (lv == null || lv.getChildCount() == 0) return;
+        scriptListPos = lv.getFirstVisiblePosition();
+        scriptListTop = lv.getChildAt(0).getTop() - lv.getPaddingTop();
     }
 
     private void newEventDialog(int x, int y) { newEventDialog(x, y, false); }
