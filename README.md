@@ -390,6 +390,20 @@ Memperbaiki galat saat **Simpan JAR**: "Peta berisi bangunan ungu versi pemain (
 - Perhitungan listrik dipindah ke `aowtool/Power.java` dan dipakai bersama oleh notifikasi dan pengacak (`RandomGen`), sehingga keduanya selalu memakai angka yang sama: 6 listrik per Generator/Power Plant, pemakaian per tipe seperti di tabel resource game.
 - Build APK dan uji di perangkat belum dilakukan untuk versi ini.
 
+## v1.8.1: Nama unit pada OP 20 (AI: atur unit produksi grup)
+- Semua nilai **A** pada OP 20 sekarang punya nama. Tulisan "nama unit belum dipastikan" dihapus. Contoh: `32 - Barak: Infantry | Infantry Center: Assault Ranger | 10 unit`.
+- Dibaca dari bytecode `h.B()` (OP 20 menyimpan `iw[kelas][grup]`) dan `h.J()` (loop produksi AI), serta tabel di resource `a` (blob 110-115) pada JAR Global Liberation EN. Bukan dari editor lain.
+- Cara baca **A = kelas x 30 + kode** (kode 0-11):
+  - **Kelas**: 0 = kedua kelas sekaligus (kode yang sama untuk keduanya), 1 = Barak / Infantry Center, 2 = Pabrik / Vehicle Factory. Sebelumnya disebut "tier", padahal di game ini kelas bangunan produksi, bukan tingkat teknologi. OP 30 memakai kelas yang sama (A = 0 hapus keduanya).
+  - **Kode / 3** memilih rentang unit, dan unit tiap gelombang dipilih acak dari rentang itu:
+    - Barak: 0 = Infantry, 1 = Grenadier, 2 = Sniper, 3 = acak ketiganya.
+    - Pabrik: 0 = Coyote / Ironclad, 1 = Ironclad / Rhino, 2 = Rhino / Porcupine, 3 = acak keempatnya.
+  - **Kode % 3** memilih jumlah unit per gelombang: Barak 3 / 6 / 10, Pabrik 2 / 4 / 6 (dikali faktor kesulitan / 10).
+  - Infantry Center / Vehicle Factory milik musuh (patch produksi AI di bawah) memakai urutan menu yang sama untuk unit pemain: Assault Ranger / Heavy Assault / Flamethrower, dan TM-40 Fortress / T-21 Hammer / T-22 Zeus / Missile Launcher. Nama keduanya ditulis di label.
+- Kode di atas 11 atau kelas di atas 2 tetap ditandai "di luar pola".
+- Kode (A) yang dipakai 15 peta bawaan: 1-7, 9-11, 31-41, dan 60-71. Semuanya cocok dengan pola ini.
+- Tes: paket `aowtool` dikompilasi dengan javac JDK 21 dan `PowerTest` pada JAR GL EN lolos (528 run, 0 pengecualian). Bagian Android (`EditorActivity`, `MapView`) belum dikompilasi, dan uji di perangkat belum dilakukan untuk versi ini.
+
 ## Produksi AI untuk bangunan tipe pemain milik musuh (Infantry Center / Vehicle Factory)
 - Game asli hanya membuat AI musuh memproduksi unit dari Barak / Pabrik merah (tipe 10 / 11). Patch `ClassPatcher.patchEnemyProduction` (class `h`, tiga titik: `h.J` dua kali, `h.p`, `h.q`; teknik goto ke blok di akhir kode, tidak ada offset yang bergeser) membuat Infantry Center (tipe 2) dan Vehicle Factory (tipe 3) berflag musuh (id UI 102 / 103) ikut memproduksi. Sisi musuh memakai tech level 1 tetap untuk kategori itu (Infantry Center: unit 0-2, Vehicle Factory: unit 3-6); pemain tidak berubah.
 - Penanda: konstanta `aowmod.enemyprod`. `hasEnemyProduction` juga mengenali JAR yang sudah dipatch dengan teknik yang sama tanpa penanda (`hasNativeEnemyProduction`). Pola byte dicari tepat sekali per titik dan field `gE`, `a`, `a.fh`, `b`, `e.bm` dicek lewat constant pool; kalau tidak cocok `IOException` dan class tidak diubah.

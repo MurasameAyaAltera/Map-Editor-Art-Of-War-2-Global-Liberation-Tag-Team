@@ -349,7 +349,7 @@ public final class MapScript {
      */
     public static String opName(int op) {
         switch (op) {
-            case 20: return "AI: atur jenis unit produksi grup (a = pilih tier*30 + jenis)";
+            case 20: return "AI: atur unit produksi grup (A = kelas pabrik*30 + kode unit)";
             case 21: return "AI: atur mode grup (a)";
             case 22: return "Label loop";
             case 23: return "Ulang ke label (a kali, 255 = terus)";
@@ -359,7 +359,7 @@ public final class MapScript {
             case 27: return "Spawn unit di (x,y): a = kode, grup >= 3 = pemain";
             case 28: return "Tampilkan pesan nomor a (+ dasar misi)";
             case 29: return "Tampilkan pesan baku #50 (a diabaikan)";
-            case 30: return "AI: hapus jenis unit produksi grup (a = 0 semua tier)";
+            case 30: return "AI: hapus unit produksi grup (A = 0 semua kelas pabrik)";
             case 31: return "AI: hapus mode grup";
             case 32: return "AI: pilih gelombang serang a untuk grup";
             case 33: return "Perintah multi-fungsi grup (a memilih sub-perintah)";
@@ -400,7 +400,7 @@ public final class MapScript {
     /** Units per tier in the unit code {@code tier * 30 + unit} (codes seen in the stock maps use unit 0..11, tier 0..2). */
     private static final int UNITS_PER_TIER = 12, TIERS = 3, TIER_STEP = 30;
 
-    /** Op 20: the earlier reading "a = tier*30 + unit" is kept as is (it is NOT verified for op 27, see {@link #spawnLabel}). */
+    /** Op 20: A = class * 30 + code, decoded in {@link #productionLabel} (checked against h.B / h.J of the game). */
     private static boolean aIsTierUnit(int op) { return op == 20; }
 
     /** Op 27 spawns units chosen by A; the valid codes are those with A % 30 < 12 (and A < 90). */
@@ -450,13 +450,7 @@ public final class MapScript {
      */
     public static String aLabel(int op, int a, int group) {
         if (aIsSpawn(op)) return spawnLabel(a, group);
-        if (aIsTierUnit(op)) {
-            // Op 20 (h.B): a / 30 selects the tier (0 = both, 1 = tier 0, 2 = tier 1), a % 30 is the unit type.
-            int tier = a / TIER_STEP, unit = a % TIER_STEP;
-            if (tier >= TIERS || unit >= UNITS_PER_TIER) return "di luar pola kode unit (nama belum dipastikan)";
-            String t = tier == 0 ? "kedua tier" : "hanya tier " + (tier - 1);
-            return t + ", jenis unit " + unit + " (nama unit belum dipastikan)";
-        }
+        if (aIsTierUnit(op)) return productionLabel(a);
         switch (op) {
             case 23: return a == 255 ? "ulang terus-menerus" : "ulang " + a + " kali";
             case 24: return a == 0 ? "aturan menang normal (musnahkan semua unit dan bangunan musuh)" : "aturan menang khusus (2 = menang langsung)";
@@ -465,7 +459,7 @@ public final class MapScript {
             case 26: return "titik kumpul ke-" + a + " (maks 4 per grup)";
             case 28: case 34: case 39: return "pesan nomor " + a + " + dasar misi (teks belum dipetakan)";
             case 29: return "diabaikan game (selalu pesan #50)";
-            case 30: return a == 0 ? "kedua tier" : "hanya tier " + (a - 1);
+            case 30: return a == 0 ? "kedua kelas pabrik" : a == 1 ? "hanya " + PROD_BLD[0] : "hanya " + PROD_BLD[1];
             case 31: return "diabaikan";
             case 32: return "gelombang serang #" + a;
             case 33: return op33Label(a);
@@ -475,6 +469,54 @@ public final class MapScript {
             case 38: return "sisakan " + a + " slot unit pemain (maks total 50)";
             default: return "arti belum dipastikan";
         }
+    }
+
+    // ------------------------------------------------------------------ op 20: what the AI produces
+    //
+    // Read from h.B() (op 20 stores iw[class][group]) and h.J() (the AI production loop) of AoW2_GL, and from the game's
+    // resource "a" (blobs 110-115), which holds the tables below. With A = c * 30 + v:
+    //   c = 0 sets both classes to v, c = 1 only class 0, c = 2 only class 1 (op 30 removes the same way)
+    //   class 0 = Barracks / Infantry Center, class 1 = Factory / Vehicle Factory (h.J picks it from the building type)
+    //   v / 3 picks the unit range of the class, v % 3 the batch size (before the difficulty factor / 10)
+    // The game picks every unit of a batch at random from the range. The values are the unit's place in the building's
+    // own menu (Barracks: Infantry, Grenadier, Sniper; Factory: Coyote, Ironclad, Rhino, Porcupine). An enemy Infantry
+    // Center / Vehicle Factory (ClassPatcher.patchEnemyProduction) uses the same places for the player's units.
+
+    private static final String[] PROD_BLD = {"Barak / Infantry Center", "Pabrik / Vehicle Factory"};
+    private static final String[][] PROD_RED = {{"Infantry", "Grenadier", "Sniper"},
+            {"Coyote", "Ironclad", "Rhino", "Porcupine"}};
+    private static final String[][] PROD_BLUE = {{"Assault Ranger", "Heavy Assault", "Flamethrower"},
+            {"TM-40 Fortress", "T-21 Hammer", "T-22 Zeus", "Missile Launcher"}};
+    /** [class] = menu places (resource "a" blob 110 / 112); the range n of v / 3 is LIST[off[n] .. off[n + 1]). */
+    private static final int[][] PROD_LIST = {{0, 1, 2, 0, 1, 2}, {0, 1, 1, 2, 2, 3, 0, 1, 2, 3}};
+    private static final int[][] PROD_OFF = {{0, 1, 2, 3, 6}, {0, 2, 4, 6, 10}};      // blobs 111 / 113
+    private static final int[][] PROD_COUNT = {{3, 6, 10}, {2, 4, 6}};                // blobs 114 / 115, by v % 3
+
+    private static String productionNames(String[] names, int[] list, int from, int to) {
+        java.util.TreeSet<Integer> set = new java.util.TreeSet<Integer>();
+        for (int i = from; i < to; i++) set.add(list[i]);
+        StringBuilder sb = new StringBuilder();
+        for (int p : set) { if (sb.length() > 0) sb.append(", "); sb.append(names[p]); }
+        return set.size() > 1 ? "acak {" + sb + "}" : sb.toString();
+    }
+
+    /** Name of an op 20 code, e.g. "Barak: Infantry | Infantry Center: Assault Ranger | 10 unit". */
+    public static String productionLabel(int a) {
+        int c = a / TIER_STEP, v = a % TIER_STEP;
+        if (c >= TIERS || v >= UNITS_PER_TIER) return "di luar pola kode unit (nama belum dipastikan)";
+        int n = v / 3;
+        StringBuilder sb = new StringBuilder();
+        for (int k = 0; k < 2; k++) {
+            if (c == 1 && k == 1) continue;
+            if (c == 2 && k == 0) continue;
+            if (sb.length() > 0) sb.append("  +  ");
+            String[] bld = PROD_BLD[k].split(" / ");
+            sb.append(bld[0]).append(": ").append(productionNames(PROD_RED[k], PROD_LIST[k], PROD_OFF[k][n], PROD_OFF[k][n + 1]))
+              .append(" | ").append(bld[1]).append(": ")
+              .append(productionNames(PROD_BLUE[k], PROD_LIST[k], PROD_OFF[k][n], PROD_OFF[k][n + 1]))
+              .append(" | ").append(PROD_COUNT[k][v % 3]).append(" unit");
+        }
+        return sb.toString();
     }
 
     /** Op 33 sub-commands, read from h.E() (A selects the command; group = the AI group it acts on). */
