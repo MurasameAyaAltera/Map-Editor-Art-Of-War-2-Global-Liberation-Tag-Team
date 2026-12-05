@@ -22,6 +22,7 @@ import android.widget.RadioGroup;
 import android.widget.SeekBar;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
+import android.widget.ListView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -66,6 +67,8 @@ public class EditorActivity extends Activity implements MapView.Listener {
     private Button btnScriptList;
     private Button btnZoneList;
     private int roundTrip = 2;
+    /** Script Map list: first visible row and its offset, kept so the list reopens where the user left it. */
+    private int scriptListPos = 0, scriptListTop = 0;
     private Button btnUnits, btnIds;
     private int mode = MapView.PAN;
     private int tile = 0, objType = 0, bldKind = 0;
@@ -950,7 +953,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
     private void showScriptList() {
         final AowMap m = entry.map;
         if (!m.scriptEditable()) { Toast.makeText(this, "Script Map ini tidak dikenali", Toast.LENGTH_LONG).show(); return; }
-        List<int[]> ev = m.script();
+        final List<int[]> ev = m.script();
         CharSequence[] items = new CharSequence[ev.size()];
         for (int i = 0; i < ev.size(); i++) {
             int[] e = ev.get(i);
@@ -963,23 +966,41 @@ public class EditorActivity extends Activity implements MapView.Listener {
             b.setItems(items, new DialogInterface.OnClickListener() {
                 public void onClick(DialogInterface d, int which) {
                     List<int[]> now = m.script();
-                    if (which < now.size()) showEventDialog(which, now.get(which));
+                    if (which < now.size()) showEventDialog(which, now.get(which), true);
                 }
             });
         }
         b.setPositiveButton("Tambah di akhir", new DialogInterface.OnClickListener() {
-            public void onClick(DialogInterface d, int w) { newEventDialog(m.width / 2, m.height / 2); }
+            public void onClick(DialogInterface d, int w) { newEventDialog(m.width / 2, m.height / 2, true); }
         });
         b.setNegativeButton("Tutup", null);
-        b.show();
+        final AlertDialog dlg = b.create();
+        // remember the scroll position whenever the list closes (item tapped, Tutup, Tambah, back)
+        dlg.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            public void onDismiss(DialogInterface d) {
+                ListView lv = dlg.getListView();
+                if (lv == null || lv.getChildCount() == 0) return;
+                scriptListPos = lv.getFirstVisiblePosition();
+                scriptListTop = lv.getChildAt(0).getTop() - lv.getPaddingTop();
+            }
+        });
+        dlg.show();
+        ListView lv = dlg.getListView();
+        if (lv != null && !ev.isEmpty()) {
+            lv.setSelectionFromTop(Math.max(0, Math.min(scriptListPos, ev.size() - 1)), scriptListTop);
+        }
     }
 
-    private void newEventDialog(int x, int y) {
+    private void newEventDialog(int x, int y) { newEventDialog(x, y, false); }
+
+    /** fromList: opened from the Script Map list, so the list comes back when the dialog closes. */
+    private void newEventDialog(int x, int y, boolean fromList) {
         if (entry.map.script().size() >= AowMap.MAX_EVENTS) {
             Toast.makeText(this, "Batas " + AowMap.MAX_EVENTS + " event script tercapai", Toast.LENGTH_LONG).show();
+            if (fromList) showScriptList();
             return;
         }
-        showEventDialog(-1, new int[]{27, x, y, 32, 0, 0});
+        showEventDialog(-1, new int[]{27, x, y, 32, 0, 0}, fromList);
     }
 
     @Override
@@ -1018,7 +1039,10 @@ public class EditorActivity extends Activity implements MapView.Listener {
     }
 
     /** Add (index = -1) or edit one script event. The script runs strictly in order, so the position matters. */
-    private void showEventDialog(final int index, int[] e0) {
+    private void showEventDialog(final int index, int[] e0) { showEventDialog(index, e0, false); }
+
+    /** fromList: the dialog was opened from the Script Map list; Terapkan, Batal and Hapus then return to that list. */
+    private void showEventDialog(final int index, int[] e0, final boolean fromList) {
         final AowMap m = entry.map;
         final int n = m.script().size();
         LinearLayout form = new LinearLayout(this);
@@ -1084,7 +1108,13 @@ public class EditorActivity extends Activity implements MapView.Listener {
                 }
             });
         }
-        final AlertDialog dlg = b.show();
+        final AlertDialog dlg = b.create();
+        if (fromList) {
+            dlg.setOnDismissListener(new DialogInterface.OnDismissListener() {
+                public void onDismiss(DialogInterface d) { showScriptList(); }
+            });
+        }
+        dlg.show();
         dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
             public void onClick(View btn) {
                 final int[] v = {fOp.get(), num(fX, 0), num(fY, 0), fA.get(), num(fB, 0), fG.get()};

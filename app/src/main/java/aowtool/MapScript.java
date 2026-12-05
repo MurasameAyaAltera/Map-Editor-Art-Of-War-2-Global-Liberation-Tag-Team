@@ -362,7 +362,7 @@ public final class MapScript {
             case 30: return "AI: hapus unit produksi grup (A = 0 semua kelas pabrik)";
             case 31: return "AI: hentikan serangan berkala grup (kebalikan op 21)";
             case 32: return "AI: pilih gelombang serang a untuk grup";
-            case 33: return "Perintah multi-fungsi grup (a memilih sub-perintah)";
+            case 33: return "Perintah multi-fungsi (A = sub-perintah; grup hanya dipakai A=0, 1, dan 30+)";
             case 34: return "Teks kemenangan: pesan nomor a (+ dasar misi)";
             case 35: return "Gerakkan semua unit grup ke (x,y)";
             case 36: return "Pindah kursor pemain dan kamera ke (x,y)";
@@ -538,15 +538,21 @@ public final class MapScript {
                 + " satuan Jeda), pertama kali langsung; butuh Route";
     }
 
-    /** Op 33 sub-commands, read from h.E() (A selects the command; group = the AI group it acts on). */
+    /**
+     * Op 33 sub-commands, read from h.E() (A selects the command, tested in this order). The group is used only by A = 0, 1
+     * and A >= 30; A = 2..29 change global values and ignore it. Multipliers: h.C() (op 27 spawns) and h.J() (AI production)
+     * scale a batch by zd.gv / zd.gw / 10, only when the difficulty K > 0; for K = 1..3 the factor is (10 + (v - 10) * K / 2) / 10,
+     * so "x a/10" is exact at difficulty 2. Defaults: gv = gw = 10.
+     */
     private static String op33Label(int a) {
         if (a == 0) return "aktifkan AI grup";
-        if (a == 1) return "aktifkan AI grup + tandai zona grup";
-        if (a < 10) return "pengali pasukan PEMAIN = " + a + " (dipakai op 27, kesulitan > 0)";
-        if (a < 20) return "pengali pasukan MUSUH = " + (a + 1) + " (dipakai op 27, kesulitan > 0)";
-        if (a < 29) return "buka tingkat teknologi " + a + " (21, 22, 23 membuka paket unit)";
-        if (a == 29) return "set flag iK (perilaku belum dirinci)";
-        return "tebar objek acak di zona grup, " + a + " percobaan";
+        if (a == 1) return "aktifkan AI grup + bangun tembok musuh level 0 di zona tembok (hE) grup, hanya pada sel yang masih kosong";
+        if (a < 10) return "pengali pasukan PEMAIN = " + a + " (x" + a / 10.0 + " pada kesulitan 2; global, grup diabaikan; dipakai Op 27, kesulitan > 0)";
+        if (a < 20) return "pengali pasukan MUSUH = " + (a + 1) + " (x" + (a + 1) / 10.0 + " pada kesulitan 2; global, grup diabaikan; dipakai Op 27 dan produksi AI, kesulitan > 0)";
+        if (a < 29) return "tingkat teknologi " + a + " (global, grup diabaikan)"
+                + (a >= 21 && a <= 23 ? "; membuka paket unit" : a == 20 ? "; tanpa membuka paket" : "; hanya mengubah tingkat");
+        if (a == 29) return "set flag iK (global, grup diabaikan; perilaku belum dirinci)";
+        return "tebar objek rintangan acak di zona objek (hD) grup, " + a + " percobaan (gagal bila sel terisi atau tetangganya sudah padat)";
     }
 
     // ------------------------------------------------------------------ op 27: what a spawn event creates
