@@ -7,7 +7,7 @@ import java.util.*;
 import java.util.List;
 import javax.imageio.ImageIO;
 
-/** args: assetdir mapN out.png seed key=val ...  (terrain objects buildings paths style layout water dirt forest rock count side) */
+/** args: assetdir mapN out.png seed key=val ...  (terrain objects buildings paths style layout(0 river,1 mountain,2 forest,3 desert) switch(1 = desert moves to tileset 1) water dirt forest rock count side) */
 public class GenRender {
     static void draw(Art art, AowMap m, String out, int scale) throws Exception {
         BufferedImage img = new BufferedImage(m.width * 30, m.height * 20, BufferedImage.TYPE_INT_RGB);
@@ -87,6 +87,7 @@ public class GenRender {
             else if (kv[0].equals("side")) o.side = v;
             else if (kv[0].equals("scale")) scale = v;
             else if (kv[0].equals("layout")) o.layout = v;
+            else if (kv[0].equals("switch")) o.switchTileset = v != 0;
             else if (kv[0].equals("style")) { try { RandomGen.Options.class.getField("designed").setBoolean(o, v != 0); } catch (NoSuchFieldException e) { } }
         }
         long t = System.currentTimeMillis();

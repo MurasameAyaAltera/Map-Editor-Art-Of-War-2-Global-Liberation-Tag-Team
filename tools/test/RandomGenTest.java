@@ -211,6 +211,8 @@ public class RandomGenTest {
                     o.designed = !(a.length > 2 && a[2].equals("legacy"));
                     if (a.length > 2 && a[2].equals("mountain")) o.layout = RandomGen.Options.MOUNTAIN;
                     if (a.length > 2 && a[2].equals("forest")) o.layout = RandomGen.Options.FOREST;
+                    if (a.length > 2 && a[2].equals("desert")) o.layout = RandomGen.Options.DESERT;       // as in the editor: tileset stays
+                    if (a.length > 2 && a[2].equals("desertsw")) { o.layout = RandomGen.Options.DESERT; o.switchTileset = true; }   // as in the game: map moves to tileset 1
                     Random r = new Random(o.seed);
                     o.terrain = combo == 0 || combo == 4 || combo == 5;
                     o.objects = combo == 1 || combo == 4 || combo == 6;

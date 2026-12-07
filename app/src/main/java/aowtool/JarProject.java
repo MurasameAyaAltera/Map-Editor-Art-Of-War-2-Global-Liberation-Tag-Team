@@ -120,6 +120,22 @@ public class JarProject {
         return files.get(name);
     }
 
+    /** Names of every resource in the opened jar (read-only copy, in jar order). */
+    public List<String> resourceNames() {
+        return new ArrayList<String>(files.keySet());
+    }
+
+    /**
+     * Hook called by {@link #write} after every other resource was put in the output map and before the zip is written.
+     * It may add, replace or remove entries of {@code out}. Used by the Custom Campaign patcher (Editor Stage 2);
+     * null (the default) = the jar is written exactly as before.
+     */
+    public interface WriteHook {
+        void apply(LinkedHashMap<String, byte[]> out) throws IOException;
+    }
+
+    public WriteHook writeHook;
+
     /** Default slot of the mod's random-map generator (crk.Maps.RSLOT) when the jar's loader does not say otherwise. */
     public static final int RANDOM_SLOT = 15;
 
@@ -358,6 +374,7 @@ public class JarProject {
         }
         writeCampaign(o);
         o.put("maps.idx", ib.toByteArray());
+        if (writeHook != null) writeHook.apply(o);   // Custom Campaign (cc/*, patched classes): Editor Stage 2
         ZipOutputStream zo = new ZipOutputStream(out);
         // manifest first, as the spec asks
         if (o.containsKey("META-INF/MANIFEST.MF")) put(zo, "META-INF/MANIFEST.MF", o.remove("META-INF/MANIFEST.MF"));

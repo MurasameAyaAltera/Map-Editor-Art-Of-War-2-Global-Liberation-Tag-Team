@@ -28,6 +28,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import aowtool.AowMap;
+import aowtool.CustomCampaign;
+import aowtool.CustomCampaignPatcher;
 import aowtool.JarProject;
 
 public class MainActivity extends Activity {
@@ -35,7 +37,7 @@ public class MainActivity extends Activity {
 
     private TextView status;
     private ArrayAdapter<String> adapter;
-    private Button btnNew, btnSave, btnImport;
+    private Button btnNew, btnSave, btnImport, btnCampaign;
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
 
@@ -70,6 +72,13 @@ public class MainActivity extends Activity {
             public void onClick(View v) { directDialog(); }
         });
         root.addView(direct);
+
+        btnCampaign = new Button(this);
+        btnCampaign.setText("6. Custom Campaign");
+        btnCampaign.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { startActivity(new Intent(MainActivity.this, CampaignActivity.class)); }
+        });
+        root.addView(btnCampaign);
 
         ListView list = new ListView(this);
         adapter = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1);
@@ -112,6 +121,7 @@ public class MainActivity extends Activity {
         btnSave.setText("5. Simpan JAR hasil edit");
         btnSave.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
+                if (!campaignReadyToSave()) return;   // Custom Campaign tidak valid: batalkan sebelum berkas dibuat
                 Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
                 i.setType("application/java-archive");
@@ -145,7 +155,9 @@ public class MainActivity extends Activity {
             if (p.canRemove(e)) s += "  [baru]";
             adapter.add(s);
         }
-        status.setText(p.maps.size() + " map. Ketuk untuk mengedit, tahan lama untuk menghapus map baru.");
+        CustomCampaign cc = Session.campaign;
+        status.setText(p.maps.size() + " map. Ketuk untuk mengedit, tahan lama untuk menghapus map baru."
+                + (cc != null && cc.size() > 0 ? "\nCustom Campaign: " + cc.size() + " misi" + (cc.fromJar ? " (dari JAR)" : "") : ""));
     }
 
     private String sanitize(String s) {
@@ -523,6 +535,59 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    /**
+     * Setelah JAR dibuka: bila JAR punya Custom Campaign (cc/c + cc/mK), campaign itu dimuat ke Session.campaign.
+     * Bila ada campaign lain yang belum disimpan sebagai proyek, tanya dulu sebelum menggantinya.
+     * JAR tanpa campaign tidak mengubah campaign yang sedang diedit (boleh dirakit dulu, lalu dipasang ke JAR).
+     */
+    private void adoptJarCampaign(final CustomCampaign found, String err) {
+        if (found == null) {
+            if (err != null) Toast.makeText(this, "Custom Campaign di JAR tidak terbaca: " + err, Toast.LENGTH_LONG).show();
+            return;
+        }
+        CustomCampaign cur = Session.campaign;
+        if (cur != null && cur.dirty && cur.size() > 0) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Custom Campaign di JAR")
+                    .setMessage("JAR ini berisi Custom Campaign (" + found.size() + " misi), tetapi campaign yang sedang kamu edit "
+                            + "belum disimpan sebagai proyek. Ganti dengan campaign dari JAR?")
+                    .setPositiveButton("Ganti", new DialogInterface.OnClickListener() {
+                        public void onClick(DialogInterface d, int w) { Session.campaign = found; refresh(); }
+                    })
+                    .setNegativeButton("Pertahankan", null)
+                    .show();
+            return;
+        }
+        Session.campaign = found;
+        String msg = "Custom Campaign terdeteksi di JAR: " + found.size() + " misi.";
+        if (!found.loadWarnings.isEmpty()) msg += " Ada " + found.loadWarnings.size() + " peringatan (lihat layar Custom Campaign).";
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+    }
+
+    /**
+     * Cek Custom Campaign sebelum JAR disimpan. Tanpa campaign (atau tanpa misi) JAR disimpan seperti biasa.
+     * Bila ada kesalahan (mis. peta > 19900 B, misi tanpa peta), penyimpanan dibatalkan dengan pesan yang jelas.
+     */
+    private boolean campaignReadyToSave() {
+        CustomCampaign cc = Session.campaign;
+        if (!CustomCampaignPatcher.active(cc)) return true;
+        List<String> err = cc.errors();
+        if (err.isEmpty()) return true;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < err.size() && i < 8; i++) sb.append("\u2022 ").append(err.get(i)).append('\n');
+        if (err.size() > 8) sb.append("... dan ").append(err.size() - 8).append(" masalah lain\n");
+        sb.append("\nPerbaiki di layar 6. Custom Campaign. JAR belum disimpan.");
+        new AlertDialog.Builder(this)
+                .setTitle("Custom Campaign belum valid")
+                .setMessage(sb.toString())
+                .setPositiveButton("Mengerti", null)
+                .setNegativeButton("Buka Custom Campaign", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) { startActivity(new Intent(MainActivity.this, CampaignActivity.class)); }
+                })
+                .show();
+        return false;
+    }
+
     private byte[] readAsset(String name) throws Exception {
         InputStream in = getAssets().open(name);
         ByteArrayOutputStream bo = new ByteArrayOutputStream();
@@ -547,7 +612,14 @@ public class MainActivity extends Activity {
                         JarProject p = new JarProject(in, readAsset("Maps.class"));
                         in.close();
                         Session.project = p;
-                        runOnUiThread(new Runnable() { public void run() { refresh(); } });
+                        final String[] ccErr = new String[1];
+                        final CustomCampaign found = CustomCampaign.fromJar(p, ccErr);
+                        runOnUiThread(new Runnable() {
+                            public void run() {
+                                adoptJarCampaign(found, ccErr[0]);
+                                refresh();
+                            }
+                        });
                     } catch (final Exception e) {
                         runOnUiThread(new Runnable() {
                             public void run() {
@@ -563,16 +635,36 @@ public class MainActivity extends Activity {
             importFile(uri);
         } else if (req == REQ_SAVE && Session.project != null) {
             final JarProject p = Session.project;
+            final CustomCampaign cc = Session.campaign;
+            final boolean withCampaign = CustomCampaignPatcher.active(cc);
+            if (withCampaign && !campaignReadyToSave()) return;   // dijaga ulang (campaign bisa berubah sejak tombol ditekan)
+            final int nWarn = withCampaign ? cc.warnings().size() : 0;
             new Thread(new Runnable() {
                 public void run() {
                     String msg;
                     try {
-                        OutputStream out = getContentResolver().openOutputStream(uri);
-                        p.write(out);
-                        out.close();
-                        msg = "Tersimpan. Pasang JAR ini di J2ME Loader.";
+                        if (withCampaign) {
+                            // rmn.class + crk/CCamp.class (Java v49) dari assets; aowtool tetap pure Java
+                            p.writeHook = new CustomCampaignPatcher(cc, readAsset("rmn.class"), readAsset("crk/CCamp.class"));
+                            // tulis ke memori dulu: bila patch gagal, berkas tujuan tidak terpotong / setengah jadi
+                            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                            p.write(bo);
+                            OutputStream out = getContentResolver().openOutputStream(uri);
+                            out.write(bo.toByteArray());
+                            out.close();
+                            msg = "Tersimpan dengan Custom Campaign (" + cc.size() + " misi)"
+                                    + (nWarn > 0 ? ", " + nWarn + " peringatan (lihat layar Custom Campaign)" : "")
+                                    + ". Pasang JAR ini di J2ME Loader.";
+                        } else {
+                            OutputStream out = getContentResolver().openOutputStream(uri);
+                            p.write(out);
+                            out.close();
+                            msg = "Tersimpan. Pasang JAR ini di J2ME Loader.";
+                        }
                     } catch (Exception e) {
-                        msg = "Gagal menyimpan: " + e;
+                        msg = "Gagal menyimpan: " + (e.getMessage() != null ? e.getMessage() : e.toString());
+                    } finally {
+                        p.writeHook = null;   // hook hanya untuk satu penulisan
                     }
                     final String m = msg;
                     runOnUiThread(new Runnable() {

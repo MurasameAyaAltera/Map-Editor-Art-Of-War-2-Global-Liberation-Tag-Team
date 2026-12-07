@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
         android:allowBackup="false"
-        android:label="GL Map Editor.apk"
+        android:label="AoW2 GL Mod Editor"
         android:icon="@mipmap/app_icon"
         android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
@@ -12,5 +12,6 @@
             </intent-filter>
         </activity>
         <activity android:name=".EditorActivity" android:exported="false" />
+        <activity android:name=".CampaignActivity" android:exported="false" />
     </application>
 </manifest>

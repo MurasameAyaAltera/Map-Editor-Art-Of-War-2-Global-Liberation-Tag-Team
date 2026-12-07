@@ -30,9 +30,13 @@ public final class RandomGen {
          * the lanes, rock ridges, rows of buildings); false = the old way, independent noise fields.
          */
         public boolean designed = true;
-        /** Layout of the designed generator: {@link #RIVER} (river with fords), {@link #MOUNTAIN} (ridges and valleys) or {@link #FOREST} (thick woods, coast and clearings). */
-        public static final int RIVER = 0, MOUNTAIN = 1, FOREST = 2;
+        /** Layout of the designed generator: {@link #RIVER} (river with fords), {@link #MOUNTAIN} (ridges and valleys) {@link #FOREST} (thick woods, coast and clearings) or {@link #DESERT} (brown sand, rock mesas, dead trees, a few oases). */
+        public static final int RIVER = 0, MOUNTAIN = 1, FOREST = 2, DESERT = 3;
         public int layout = RIVER;
+        /** Desert only: switch the map to tileset 1 (the only one with big brown soil). Needs terrain + objects with the old objects replaced (object ids differ per tileset); otherwise ignored. generate() writes the new tileset back to the map, so the caller must refresh anything that depends on it (the editor does, and keeps it in its undo steps). */
+        public boolean switchTileset = false;
+        /** Merge neighbouring look-alike fill tiles (same family, same passability) into runs, so the saved map is much smaller. Used when a map would not fit the game's 20000 byte buffer; the look of the ground barely changes. */
+        public boolean compactTiles = false;
         /** Terrain: share of water and bare soil, in percent of the map. */
         public int water = 12, dirt = 15;
         /** Objects: share of the free ground covered by forest and rock, in percent. */
@@ -137,6 +141,10 @@ public final class RandomGen {
     private static final int[] TREE1 = {67, 68, 69, 70, 71, 72, 73, 74, 77, 78, 79, 81, 82, 83, 84, 85};
     private static final int[] ROCKS = {22, 37, 36, 18, 19, 20, 21, 34, 35, 15, 16, 17, 23, 24, 25, 1, 12, 13, 2, 29, 32};
 
+    /** Dead trees (1 x 1): object types 87..94 in tileset 1, 88..95 in tileset 0. */
+    private static final int DEAD_COUNT = 8;
+    private int deadTree() { return (m.tileset == 0 ? 88 : 87) + rnd.nextInt(DEAD_COUNT); }
+
     // ------------------------------------------------------------------ working state
 
     private final AowMap m;
@@ -170,11 +178,15 @@ public final class RandomGen {
         if (!opt.terrain && !opt.objects && !opt.buildings && !opt.paths)
             throw new IllegalStateException("Pilih minimal satu yang mau diacak");
         AowMap work = map.copy();
+        // desert and forest: only tileset 1 has the big brown (olive / orange) soil with its grass transitions
+        if (opt.designed && (opt.layout == Options.DESERT || opt.layout == Options.FOREST) && opt.switchTileset && opt.terrain && opt.objects && opt.replaceObjects && work.tileset != 1 && THEMES.length > 1) work.tileset = 1;
         RandomGen g = new RandomGen(work, p, opt);
         if ((opt.terrain || opt.objects) && g.theme == null)
             throw new IllegalStateException("Tileset " + map.tileset + " belum didukung untuk terrain/objek");
         g.run();
+        if (opt.compactTiles && opt.terrain) mergeVariants(work, p, COMPACT_PERCENT);
         System.arraycopy(work.tiles, 0, map.tiles, 0, map.tiles.length);
+        map.tileset = work.tileset;
         map.objects.clear();
         map.objects.addAll(work.objects);
         map.buildings.clear();
@@ -184,6 +196,42 @@ public final class RandomGen {
         StringBuilder sb = new StringBuilder();
         for (String s : g.report) sb.append(sb.length() == 0 ? "" : "\n").append(s);
         return sb.toString();
+    }
+
+    /** Chance (percent) that a fill tile takes the tile before it when both are variants of the same kind of ground. */
+    private static final int COMPACT_PERCENT = 85;
+
+    /**
+     * The terrain painter picks one of 8-10 look-alike variants for every single cell, so almost every cell becomes its
+     * own run in the saved file (about 2 bytes per cell) and a big map no longer fits the game's 20000 byte buffer.
+     * This lets a cell copy the tile before it (row by row) when both are variants of the same family (light grass,
+     * dark grass, water, soil, forest or rock fill) and are equally passable. Transition tiles are never touched, and
+     * which cells are blocked does not change. {@code percent} = how often a copy happens (deterministic per map).
+     * Returns the number of cells changed.
+     */
+    public static int mergeVariants(AowMap map, Passability p, int percent) {
+        if (map.tileset < 0 || map.tileset >= THEMES.length) return 0;
+        Theme t = THEMES[map.tileset];
+        List<int[]> fams = new ArrayList<int[]>();
+        fams.add(t.light); fams.add(t.dark); fams.add(t.water); fams.add(t.forestFill); fams.add(t.rockFill);
+        for (int[] s : t.soil) fams.add(s);
+        int[] famOf = new int[256];
+        Arrays.fill(famOf, -1);
+        for (int f = 0; f < fams.size(); f++)
+            for (int id : fams.get(f)) if (id >= 0 && id < 256) famOf[id] = f;
+        boolean[] blocked = new boolean[256];
+        for (int id = 0; id < 256; id++) blocked[id] = p.tileBlocked(map.tileset, id);
+        int[] tl = map.tiles;
+        int changed = 0;
+        for (int i = 1; i < tl.length; i++) {
+            int a = tl[i - 1], b = tl[i];
+            if (a == b || a < 0 || b < 0 || a > 255 || b > 255) continue;
+            if (famOf[a] < 0 || famOf[a] != famOf[b] || blocked[a] != blocked[b]) continue;
+            int hv = i * 0x9E3779B1 + map.width * 31 + map.height;
+            hv ^= hv >>> 15; hv *= 0x2C1B3C6D; hv ^= hv >>> 12;
+            if ((hv & 0x7fffffff) % 100 < percent) { tl[i] = a; changed++; }
+        }
+        return changed;
     }
 
     private void run() {
@@ -295,7 +343,7 @@ public final class RandomGen {
     private void collectKeys() {
         for (int[] e : m.script()) {
             int op = e[0];
-            if ((op == 27 || ((op == 35 || op == 36) && (e[1] != 0 || e[2] != 0))) && in(e[1], e[2]))
+            if ((op == 27 || op == 24 || ((op == 35 || op == 36) && (e[1] != 0 || e[2] != 0))) && in(e[1], e[2]))
                 scriptCells.add(new int[]{e[1], e[2]});
         }
         List<int[]> pts = new ArrayList<int[]>();
@@ -544,7 +592,7 @@ public final class RandomGen {
         int[] q = new int[vw * vh];
         for (int s = 0; s < lv.length; s++) {
             if (lv[s] != SOIL || kind[s] >= 0) continue;
-            int k = rnd.nextInt(theme.soil.length);
+            int k = desert() ? theme.soil.length - 1 : rnd.nextInt(theme.soil.length);
             int head = 0, tail = 0;
             q[tail++] = s; kind[s] = k;
             while (head < tail) {
@@ -662,7 +710,15 @@ public final class RandomGen {
         boolean[] used = new boolean[w * h];
         boolean[] rockUsed = fill(rock, used, ROCKS);
         int[] trees = concat(TREE3, TREE2, TREE2, TREE1);
-        boolean[] woodUsed = fill(wood, used, trees);
+        boolean[] woodUsed;
+        if (desert()) {
+            woodUsed = new boolean[w * h];                     // dead trees stand alone: no forest ground, no thick clumps
+            for (int i = 0; i < w * h; i++) {
+                if (!wood[i] || used[i] || rnd.nextInt(100) >= DEAD_DENSITY) continue;
+                m.addObject(deadTree(), i % w, i / w);
+                used[i] = true;
+            }
+        } else woodUsed = fill(wood, used, trees);
         // a few lonely trees on the open ground
         if (o.forest > 0) {
             double[] nearWood = null, nearRoad = null;
@@ -675,19 +731,19 @@ public final class RandomGen {
                     int chance = (nearWood[i] <= 3 ? 40 : 6) * Math.max(5, o.forest) / (forestLayout() ? 90 : 30);   // forest layout: clumps, few loners
                     if (rnd.nextInt(1000) >= chance) continue;
                 } else if (rnd.nextInt(100) >= 1 + o.forest / 20) continue;
-                m.addObject(pick(TREE1), i % w, i / w);
+                m.addObject(desert() ? deadTree() : pick(TREE1), i % w, i / w);
                 used[i] = true;
             }
         }
         if (o.designed) {
             // open pockets that nobody can reach look like holes in the forest: plant them
-            boolean[] more = fill(unreachablePockets(free, used), used, trees);
-            for (int i = 0; i < w * h; i++) if (more[i]) woodUsed[i] = true;
+            boolean[] more = fill(unreachablePockets(free, used), used, desert() ? ROCKS : trees);
+            for (int i = 0; i < w * h; i++) if (more[i]) { if (desert()) rockUsed[i] = true; else woodUsed[i] = true; }
         }
         int[] under = m.tiles.clone();
         if (o.terrain || o.replaceObjects) {
             ground(rockUsed, theme.rockFill);
-            ground(woodUsed, theme.forestFill);
+            if (!desert()) ground(woodUsed, theme.forestFill);
         }
         int opened = reconnectByRemovingObjects(o.terrain || o.replaceObjects ? 0 : firstNew, under);
         report.add("Objek: " + (removed > 0 ? removed + " dihapus, " : "") + (m.objects.size() - firstNew) + " ditaruh"
@@ -2376,6 +2432,48 @@ public final class RandomGen {
         planRock = rock;
     }
 
+    /** Desert: chance (percent) that a planned wood cell gets a dead tree. */
+    private static final int DEAD_DENSITY = 7;
+
+    /**
+     * Desert plan: lanes between the bases, ridges / bank rock and sparse tree areas from the river plan, plus rock
+     * mesas (rounded blobs of mountain rock) kept off the lanes, the bases and the oases.
+     */
+    private void planDesert(List<int[]> anc, boolean[] wet, boolean[] keepOff, boolean[] soft, boolean[] blk) {
+        planRoads(anc, wet, blk);
+        if (mainRoute == null && blk != null) planRoads(anc, wet, null);
+        planForestRock(wet, planRoad, keepOff, soft, null, blk);
+        if (o.rock <= 0) return;
+        boolean[] cand = new boolean[w * h];
+        for (int i = 0; i < w * h; i++) cand[i] = !wet[i] && !keepOff[i] && (blk == null || !blk[i]);
+        double[] dRoad = distField(planRoad, 8), dBase = distField(keepOff, 8), dWet = distField(wet, 8);
+        double[] n1 = noise01(w, h, 6 + rnd.nextInt(3)), n2 = noise01(w, h, 3);
+        double[] v = new double[w * h];
+        for (int i = 0; i < w * h; i++) {
+            v[i] = 0.75 * n1[i] + 0.25 * n2[i];
+            if (dRoad[i] < 4.5 || dBase[i] < 4.5 || dWet[i] < 2.5) v[i] -= 1.5;
+        }
+        double t = threshold(v, cand, (int) Math.round(o.rock * 1.4));
+        boolean[] mesa = new boolean[w * h];
+        for (int i = 0; i < w * h; i++) mesa[i] = cand[i] && v[i] > t;
+        for (int pass = 0; pass < 2; pass++) {
+            boolean[] nx = new boolean[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++) {
+                    int c = 0;
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++)
+                            if ((dx != 0 || dy != 0) && in(x + dx, y + dy) && mesa[(y + dy) * w + x + dx]) c++;
+                    nx[y * w + x] = cand[y * w + x] && (c >= 5 || (mesa[y * w + x] && c >= 4));
+                }
+            mesa = nx;
+        }
+        int[] id = label(mesa), size = sizes(id);
+        for (int i = 0; i < w * h; i++) {
+            if (id[i] >= 0 && size[id[i]] >= 8) { planRock[i] = true; planForest[i] = false; }
+        }
+    }
+
     /** One rock ridge, beside the main road when there is one, with a pass through it. */
     private void ridge(boolean[] rock, boolean[] cand, double[] dRoad, double[] dWet) {
         for (int attempt = 0; attempt < 12; attempt++) {
@@ -2430,6 +2528,9 @@ public final class RandomGen {
 
     /** Lakes of the mountain layout {x, y, rx, ry, angle}. */
     private final List<double[]> lakeSites = new ArrayList<double[]>();
+    /** Most lakes {@link #makeMountainLakes} makes and the biggest one as a share of the map (the forest layout wants one or two big lakes). */
+    private int lakeMax = 4;
+    private double lakeAreaF = 0.022;
     private int massifs;
 
     private double sizeScale() { return Math.max(0.7, Math.min(1.4, Math.sqrt(w * h) / 70.0)); }
@@ -2477,9 +2578,9 @@ public final class RandomGen {
         if (budget < 12) return wetV;
         double[] bn = noise01(vw, vh, 4);
         double[] dAvoid = distField(avoid, 16), dLane = distField(lane, 16);
-        int count = Math.max(1, Math.min(4, (int) Math.round(budget / (w * h * 0.025))));
+        int count = Math.max(1, Math.min(lakeMax, (int) Math.round(budget / (w * h * 0.025))));
         if (w * h < 1600) count = Math.min(count, 2);
-        double area = Math.min(budget / (double) count, w * h * 0.022);
+        double area = Math.min(budget / (double) count, w * h * lakeAreaF);
         for (int k = 0; k < count; k++) {
             double ratio = 1.0 + rnd.nextDouble() * 1.2, ang = rnd.nextDouble() * Math.PI;
             double ca0 = Math.cos(ang), sa0 = Math.sin(ang);
@@ -3054,6 +3155,7 @@ public final class RandomGen {
     // base, one or two small meadows with bare soil, and narrow trails that join the bases.
 
     private boolean forestLayout() { return o.designed && o.layout == Options.FOREST; }
+    private boolean desert() { return o.designed && o.layout == Options.DESERT; }
 
     /** Share of the land the trees cover per point of the forest slider (60 -> about 40% in practice). */
     private static final double FOREST_COVER = 0.0085;
@@ -3073,7 +3175,7 @@ public final class RandomGen {
         List<Integer> edges = new ArrayList<Integer>(Arrays.asList(0, 1, 2, 3));
         Collections.shuffle(edges, rnd);
         boolean[] sea = new boolean[4];
-        int nSea = 2 + rnd.nextInt(2);
+        int nSea = 3 + (rnd.nextInt(100) < 35 ? 1 : 0);                 // surrounded by water: three edges, sometimes all four
         for (int k = 0; k < nSea; k++) sea[edges.get(k)] = true;
         double[] seaV = new double[vw * vh];
         boolean[] sel = new boolean[vw * vh];
@@ -3100,7 +3202,9 @@ public final class RandomGen {
             budget -= cnt;
         }
         if (budget >= 12) {
+            lakeMax = 2; lakeAreaF = 0.034;                       // forest layout: one or two big lakes, the sea does the rest
             boolean[] lakes = makeMountainLakes(budget, avoid, lane5);
+            lakeMax = 4; lakeAreaF = 0.022;
             for (int i = 0; i < lakes.length; i++) if (lakes[i]) wetV[i] = true;
         }
         return wetV;
@@ -3125,27 +3229,36 @@ public final class RandomGen {
     }
 
     /**
-     * Plans the forest layout: clearings round the bases and a few meadows, thick woods of many clumps with gaps, narrow
-     * trails between the bases plus a few game trails through the woods, and a few rock outcrops.
+     * Plans the forest layout (after the hand made forest map): wide open clearings round the bases and a meadow or two,
+     * big masses of trees (each a few ten cells across, ragged, with now and then a glade) separated by narrow winding
+     * trails, the trails between the bases kept clear, a few game trails through the woods and some rock outcrops.
      * Fills planRoad / roadR / mainRoute / planMeadow / planForest / planRock.
      */
     private void planWoods(List<int[]> anc, boolean[] wet, boolean[] keepOff, boolean[] soft, boolean[] blk) {
         final double s = sizeScale();
         boolean[] cand = new boolean[w * h];
         for (int i = 0; i < w * h; i++) cand[i] = !wet[i] && !keepOff[i] && (blk == null || !blk[i]);
-        double[] dBase = distField(keepOff, 8), dWet = distField(wet, 4);
+        double[] dKeep = distField(keepOff, 8), dWet = distField(wet, 4);
+        // the buildings themselves (not the scattered rally points): the clearing round a base is wide
+        boolean[] bld = new boolean[w * h];
+        for (int[] b : m.buildings) {
+            if (o.buildings && o.replaceBuildings && !AowMap.isWall(b[0]) && AowMap.ownerOf(b) == o.side) continue;     // replaced anyway
+            int[] f = AowMap.footprint(b[0]);
+            mark(bld, b[1], b[2], f[0], f[1], 0);
+        }
+        double[] dBld = distField(bld, 12);
 
-        // meadows
+        // open meadows (soil patches in the middle are painted by the terrain stage)
         planMeadow = new boolean[w * h];
         double[] mn = noise01(w, h, 4);
-        int nM = Math.max(1, Math.min(2, (int) Math.round(w * h / 2000.0)));
+        int nM = Math.max(1, Math.min(2, (int) Math.round(w * h / 2400.0)));
         for (int k = 0; k < nM; k++) {
-            double rx = (4 + 3 * rnd.nextDouble()) * Math.min(s, 1.2), ry = rx * (0.7 + 0.5 * rnd.nextDouble());
+            double rx = (4 + 2.5 * rnd.nextDouble()) * Math.min(s, 1.25), ry = rx * (0.7 + 0.5 * rnd.nextDouble());
             if (w - 2 * rx - 4 <= 0 || h - 2 * ry - 4 <= 0) continue;
             for (int attempt = 0; attempt < 40; attempt++) {
                 double x = rx + 2 + rnd.nextDouble() * (w - 2 * rx - 4), y = ry + 2 + rnd.nextDouble() * (h - 2 * ry - 4);
                 int c0 = cellOf((int) x, (int) y);
-                if (!cand[c0] || dBase[c0] < 4.5 || dWet[c0] < 3 || cellsNear(planMeadow, x, y, Math.max(rx, ry) + 2)) continue;
+                if (!cand[c0] || dBld[c0] < 9 || dWet[c0] < 3 || cellsNear(planMeadow, x, y, Math.max(rx, ry) + 3)) continue;
                 for (int cy = Math.max(0, (int) (y - ry - 2)); cy <= Math.min(h - 1, (int) (y + ry + 2)); cy++)
                     for (int cx = Math.max(0, (int) (x - rx - 2)); cx <= Math.min(w - 1, (int) (x + rx + 2)); cx++) {
                         double d = Math.hypot((cx + 0.5 - x) / rx, (cy + 0.5 - y) / ry);
@@ -3159,55 +3272,120 @@ public final class RandomGen {
         planRoads(anc, wet, blk);
         double[] dRoad = distField(planRoad, 4);
 
-        // woods: many small clumps of trees with open grass between them (not one solid mass). The clumps are blobs
-        // placed one by one, denser where smooth noise is high and along the shore, each keeping a gap of one to
-        // two cells from the others, so the open ground winds between them like a trail. The slider picks the cover.
-        double[] g1 = noise01(w, h, 9), g2 = noise01(w, h, 4), cl = noise01(w, h, 5), bl = noise01(w, h, 3), g = new double[w * h];
+        // Trees go in many medium clumps spread over the whole map (not a frame along the edge), with winding gaps of 2-4
+        // cells between them. Only the buildings (a few cells round them), the kept points and the roads are cleared.
+        double[] cl = noise01(w, h, 5), ragged = noise01(w, h, 3.2);
+        // The ground of the old enemy bases is not off limits: those buildings are replaced anyway, and a new building may
+        // stand on trees (they are removed). Only what stays is kept clear: player buildings, wall zones, script cells, lanes.
+        boolean[] stay = keepOff;
+        boolean[] thin = new boolean[w * h];
+        if (o.buildings && o.replaceBuildings) {
+            stay = new boolean[w * h];
+            for (int[] b : m.buildings) {
+                if (!AowMap.isWall(b[0]) && AowMap.ownerOf(b) == o.side) continue;
+                int[] f = AowMap.footprint(b[0]);
+                mark(stay, b[1], b[2], f[0], f[1], 2);
+            }
+            for (int[] z : m.wallZones()) mark(stay, z[1], z[2], z[3], z[4], 1);
+            for (int[] c : scriptCells) mark(stay, c[0], c[1], 1, 1, 3);
+            for (int g = 0; g < 3; g++) for (int[] p : m.attackPath(g)) mark(stay, p[0], p[1], 1, 1, 1);
+            for (int[] p : keptRoutePoints()) mark(stay, p[0], p[1], 1, 1, 1);
+            for (int[] r : baseRects()) if (r[4] == o.side) mark(thin, r[0], r[1], r[2] - r[0], r[3] - r[1], 3);
+            dKeep = distField(stay, 8);
+        }
         boolean[] elig = new boolean[w * h];
-        List<Integer> sites = new ArrayList<Integer>();
-        int landCells = 0;
+        int landCells = 0, eligN = 0;
+        List<Integer> pool = new ArrayList<Integer>();
         for (int i = 0; i < w * h; i++) {
-            g[i] = 0.55 * g1[i] + 0.45 * g2[i] + (dWet[i] < 3 ? 0.2 : 0);
-            elig[i] = cand[i] && !planMeadow[i] && dBase[i] >= 1 + 2 * cl[i] && dRoad[i] >= 1.8 && (soft == null || !soft[i]);
-            if (cand[i]) landCells++;
-            if (elig[i]) sites.add(i);
+            // 2-4 cells from a building, 1-2 cells from other kept points and from a trail
+            elig[i] = !wet[i] && !stay[i] && (blk == null || !blk[i]) && !planMeadow[i] && dBld[i] >= 2 + 2 * cl[i] && dKeep[i] >= 1.2 + 0.6 * cl[i] && dRoad[i] >= 1.4;
+            if (!wet[i]) landCells++;
+            if (elig[i]) { eligN++; pool.add(i); }
         }
         boolean[] forest = new boolean[w * h];
-        int want = (int) (landCells * Math.max(0, Math.min(0.55, o.forest * FOREST_COVER)));
-        List<double[]> clumps = new ArrayList<double[]>();       // {x, y, radius}
-        int cnt = 0;
-        for (int tries = 0; cnt < want && tries < want * 25 && !sites.isEmpty(); tries++) {
-            int c = sites.get(rnd.nextInt(sites.size()));
-            double dens = g[c];
-            if (rnd.nextDouble() > Math.min(1, 0.2 + dens * 1.8)) continue;
-            double r = (1.8 + 2.4 * Math.min(1, dens * 1.3) * rnd.nextDouble() + 0.6 * rnd.nextDouble()) * Math.min(1.25, Math.max(0.8, s));
-            double cx = c % w + 0.5, cy = c / w + 0.5;
-            if (tries > want * 3) r *= tries > want * 9 ? 0.55 : 0.75;      // the map is filling up: small clumps go into what is left
-            boolean near = false;
-            double gap = 0.6 + 0.8 * rnd.nextDouble();
-            for (double[] k : clumps)
-                if (Math.hypot(k[0] - cx, k[1] - cy) < k[2] + r + gap) { near = true; break; }
-            if (near) continue;
-            clumps.add(new double[]{cx, cy, r});
-            double ax = 0.75 + 0.5 * rnd.nextDouble(), ay = 0.75 + 0.5 * rnd.nextDouble();
-            for (int yy = Math.max(0, (int) (cy - r * 1.4 - 1)); yy <= Math.min(h - 1, (int) (cy + r * 1.4 + 1)); yy++)
-                for (int xx = Math.max(0, (int) (cx - r * 1.4 - 1)); xx <= Math.min(w - 1, (int) (cx + r * 1.4 + 1)); xx++) {
-                    int i = yy * w + xx;
-                    if (!elig[i] || forest[i]) continue;
-                    double d = Math.hypot((xx + 0.5 - cx) / (r * ax), (yy + 0.5 - cy) / (r * ay));
-                    if (d < 0.8 + 0.4 * bl[i]) { forest[i] = true; cnt++; }
+        // share of the free ground that gets trees: slider 45 -> 46%, 60 -> 57%, 75 -> 68% (trails and glades take some back)
+        double want = Math.max(0.08, Math.min(0.78, 0.18 + o.forest * 0.0072));
+        if (eligN > 0 && o.forest > 0) {
+            List<double[]> cs = new ArrayList<double[]>();
+            final double rBase = 4.1 * Math.min(1.3, Math.max(0.85, s));
+            double minScore = 1.08;                                         // clumps start well apart (gaps of 2-3 cells) and crowd in only when more is wanted
+            int covered = 0, miss = 0;
+            // best-candidate sampling: every new clump goes to the spot farthest from the clumps so far (even spread over
+            // the whole map, no empty stretches), until the wanted share of the free ground is planted
+            for (int tries = 0; tries < 12000 && covered < want * eligN && !pool.isEmpty(); tries++) {
+                double bx = 0, by = 0, brx = 0, bry = 0, best = -1;
+                for (int k = 0, nCand = minScore > 0.95 ? 16 : 40; k < nCand; k++) {
+                    int c = pool.get(rnd.nextInt(pool.size()));
+                    double x = c % w + rnd.nextDouble(), y = c / w + rnd.nextDouble();
+                    double rx = rBase * (0.75 + 0.55 * rnd.nextDouble()), ry = rx * (1.25 + 0.4 * rnd.nextDouble());
+                    double sc = 9;
+                    for (double[] q : cs) sc = Math.min(sc, Math.hypot((x - q[0]) / (rx + q[2]), (y - q[1]) / (ry + q[3])));
+                    if ((soft != null && soft[c]) || thin[c]) sc *= 0.88;             // round the enemy bases the woods are thinner
+                    if (sc > best) { best = sc; bx = x; by = y; brx = rx; bry = ry; }
                 }
-        }
-        int[] id = label(forest), size = sizes(id);
-        for (int i = 0; i < w * h; i++) if (id[i] >= 0 && size[id[i]] < 4) forest[i] = false;
+                if (best < minScore) { if (++miss >= 8) { miss = 0; minScore -= 0.04; if (minScore < 0.6) break; } continue; }
+                miss = 0;      // no room left at this spacing: allow closer clumps
+                cs.add(new double[]{bx, by, brx, bry});
+                for (int cy = Math.max(0, (int) (by - bry - 1)); cy <= Math.min(h - 1, (int) (by + bry + 1)); cy++)
+                    for (int cx = Math.max(0, (int) (bx - brx - 1)); cx <= Math.min(w - 1, (int) (bx + brx + 1)); cx++) {
+                        int i = cy * w + cx;
+                        if (!elig[i] || forest[i]) continue;
+                        double d = Math.hypot((cx + 0.5 - bx) / brx, (cy + 0.5 - by) / bry);
+                        if (d < 0.86 + 0.6 * (ragged[i] - 0.5)) { forest[i] = true; covered++; }
+                    }
+            }
+            // round the edges once (drops single cells and fills single holes)
+            boolean[] nx = new boolean[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++) {
+                    int i = y * w + x, c = 0;
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++) {
+                            if (dx == 0 && dy == 0) continue;
+                            if (in(x + dx, y + dy) ? forest[(y + dy) * w + x + dx] : forest[i]) c++;
+                        }
+                    nx[i] = elig[i] && (c >= 5 || (forest[i] && c >= 4));
+                }
+            forest = nx;
+            int[] id = label(forest), size = sizes(id);
+            for (int i = 0; i < w * h; i++) if (id[i] >= 0 && size[id[i]] < 10) forest[i] = false;
 
-        // game trails: cheap through the open, dear through the trees, so they wind between the clumps
-        int nTrail = Math.max(2, Math.min(6, w * h / 700));
+            // a glade here and there inside the big masses
+            double[] dOut = null;
+            boolean[] notForest = new boolean[w * h];
+            for (int i = 0; i < w * h; i++) notForest[i] = !forest[i];
+            dOut = distField(notForest, 5);
+            id = label(forest); size = sizes(id);
+            for (int c = 0; c < size.length; c++) {
+                if (size[c] < 120) continue;
+                int nG = 1 + size[c] / 260;
+                List<Integer> inner = new ArrayList<Integer>();
+                for (int i = 0; i < w * h; i++) if (id[i] == c && dOut[i] >= 3.2) inner.add(i);
+                for (int k = 0; k < nG && !inner.isEmpty(); k++) {
+                    int at = inner.get(rnd.nextInt(inner.size()));
+                    double r = 1.5 + 1.1 * rnd.nextDouble();
+                    for (int yy = Math.max(0, (int) (at / w - r - 1)); yy <= Math.min(h - 1, (int) (at / w + r + 1)); yy++)
+                        for (int xx = Math.max(0, (int) (at % w - r - 1)); xx <= Math.min(w - 1, (int) (at % w + r + 1)); xx++)
+                            if (Math.hypot(xx - at % w, yy - at / w) < r) forest[yy * w + xx] = false;
+                }
+            }
+        }
+
+        // no solid blocks: a mass is at most about 5 cells thick (the deep inside becomes open ground, ragged)
+        {
+            boolean[] nf = new boolean[w * h];
+            for (int i = 0; i < w * h; i++) nf[i] = !forest[i];
+            double[] dIn = distField(nf, 4);
+            double[] rg = noise01(w, h, 3);
+            for (int i = 0; i < w * h; i++) if (forest[i] && dIn[i] >= 2.4 + 1.2 * rg[i]) forest[i] = false;
+        }
+        // game trails: cheap through the open, dear through the trees, so they wind between the masses (3 cells wide)
+        int nTrail = Math.max(3, Math.min(7, w * h / 900));
         List<Integer> land = new ArrayList<Integer>();
         for (int i = 0; i < w * h; i++) if (cand[i] && dWet[i] >= 2) land.add(i);
         if (land.size() > 2) {
             int[] cost = new int[w * h];
-            for (int i = 0; i < w * h; i++) cost[i] = (wet[i] || (blk != null && blk[i])) ? -1 : forest[i] ? 5 : 1;
+            for (int i = 0; i < w * h; i++) cost[i] = (wet[i] || (blk != null && blk[i])) ? -1 : forest[i] ? 6 : 1;
             boolean[] trail = new boolean[w * h];
             for (int t = 0; t < nTrail; t++) {
                 int a = land.get(rnd.nextInt(land.size())), b = land.get(rnd.nextInt(land.size()));
@@ -3215,16 +3393,48 @@ public final class RandomGen {
                 List<Integer> path = route(cost, a, b);
                 if (path != null) for (int c : path) trail[c] = true;
             }
-            trail = dilate(trail, 1);
-            for (int i = 0; i < w * h; i++) if (trail[i]) forest[i] = false;
+            // about 2-3 cells wide: the trail, its east and its south neighbour
+            boolean[] wide = trail.clone();
+            for (int i = 0; i < w * h; i++) {
+                if (!trail[i]) continue;
+                if (i % w + 1 < w) wide[i + 1] = true;
+                if (i / w + 1 < h) wide[i + w] = true;
+            }
+            for (int i = 0; i < w * h; i++) if (wide[i]) forest[i] = false;
         }
+        // very big solid masses get extra winding channels (2-3 cells wide) so units can cut through
+        {
+            int[] bid = label(forest), bsz = sizes(bid);
+            double[] wn = noise01(w, h, 4);
+            for (int c = 0; c < bsz.length; c++) {
+                if (bsz[c] < 300) continue;
+                List<Integer> cells = new ArrayList<Integer>();
+                for (int i = 0; i < w * h; i++) if (bid[i] == c) cells.add(i);
+                int[] cost = new int[w * h];
+                for (int i = 0; i < w * h; i++) cost[i] = (wet[i] || (blk != null && blk[i])) ? -1 : 1 + (int) (wn[i] * 8);
+                for (int k = 0, tries = 0; k < 1 + bsz[c] / 280 && tries < 30; tries++) {
+                    int a = cells.get(rnd.nextInt(cells.size())), b = cells.get(rnd.nextInt(cells.size()));
+                    if (Math.hypot(a % w - b % w, a / w - b / w) < 12) continue;
+                    List<Integer> path = route(cost, a, b);
+                    if (path == null) continue;
+                    k++;
+                    for (int q : path) {
+                        forest[q] = false;
+                        if (q % w + 1 < w) forest[q + 1] = false;
+                        if (q / w + 1 < h) forest[q + w] = false;
+                    }
+                }
+            }
+        }
+        int[] fid = label(forest), fsz = sizes(fid);
+        for (int i = 0; i < w * h; i++) if (fid[i] >= 0 && fsz[fid[i]] < 10) forest[i] = false;
 
         // a few rock outcrops where the woods meet open ground
         boolean[] rock = new boolean[w * h];
         int nRock = o.rock <= 0 ? 0 : Math.max(1, o.rock / 4);
         for (int k = 0, tries = 0; k < nRock && tries < 200; tries++) {
             int c = rnd.nextInt(w * h);
-            if (!cand[c] || forest[c] || dRoad[c] < 4 || dBase[c] < 4 || dWet[c] < 2 || !cellsNear(forest, c % w, c / w, 3)) continue;
+            if (!cand[c] || forest[c] || dRoad[c] < 4 || dBld[c] < 6 || dWet[c] < 2 || !cellsNear(forest, c % w, c / w, 3)) continue;
             double r = 1.2 + 1.3 * rnd.nextDouble();
             for (int cy = Math.max(0, (int) (c / w - r - 1)); cy <= Math.min(h - 1, (int) (c / w + r + 1)); cy++)
                 for (int cx = Math.max(0, (int) (c % w - r - 1)); cx <= Math.min(w - 1, (int) (c % w + r + 1)); cx++) {
@@ -3233,7 +3443,55 @@ public final class RandomGen {
                 }
             k++;
         }
-        for (int i = 0; i < w * h; i++) if (wet[i] || !cand[i]) { forest[i] = false; rock[i] = false; }
+        for (int i = 0; i < w * h; i++) if (wet[i] || (!cand[i] && !elig[i])) { forest[i] = false; rock[i] = false; }
+        // no closed ways: every stretch of open ground that is 3 cells wide must join the biggest one (carve a trail if not)
+        for (int round = 0; round < 6; round++) {
+            boolean[] core = new boolean[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++) {
+                    boolean ok = true;
+                    for (int dy = -1; dy <= 1 && ok; dy++)
+                        for (int dx = -1; dx <= 1 && ok; dx++) {
+                            int xx = x + dx, yy = y + dy;
+                            if (!in(xx, yy)) continue;
+                            int j = yy * w + xx;
+                            if (forest[j] || rock[j] || wet[j] || (blk != null && blk[j])) ok = false;
+                        }
+                    core[y * w + x] = ok;
+                }
+            int[] cid = label(core), csz = sizes(cid);
+            if (csz.length < 2) break;
+            int big = 0;
+            for (int c = 1; c < csz.length; c++) if (csz[c] > csz[big]) big = c;
+            boolean[] inBig = new boolean[w * h];
+            for (int i = 0; i < w * h; i++) inBig[i] = cid[i] == big;
+            int[] cost = new int[w * h];
+            for (int i = 0; i < w * h; i++) cost[i] = (wet[i] || (blk != null && blk[i])) ? -1 : (forest[i] || rock[i]) ? 5 : 1;
+            boolean any = false;
+            for (int c = 0; c < csz.length; c++) {
+                if (c == big || csz[c] < 6) continue;
+                int from = -1, best = -1;
+                for (int i = 0; i < w * h; i++) if (cid[i] == c) { from = i; break; }
+                // nearest cell of the big area
+                double bd = 1e18;
+                for (int i = 0; i < w * h; i++) {
+                    if (!inBig[i]) continue;
+                    double d = Math.hypot(i % w - from % w, i / w - from / w);
+                    if (d < bd) { bd = d; best = i; }
+                }
+                if (from < 0 || best < 0) continue;
+                List<Integer> path = route(cost, from, best);
+                if (path == null) continue;
+                any = true;
+                for (int q : path)
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++) {
+                            int xx = q % w + dx, yy = q / w + dy;
+                            if (in(xx, yy) && !wet[yy * w + xx]) { forest[yy * w + xx] = false; rock[yy * w + xx] = false; }
+                        }
+            }
+            if (!any) break;
+        }
         planForest = forest;
         planRock = rock;
     }
@@ -3249,8 +3507,9 @@ public final class RandomGen {
         // water: a river across the map, then lakes with what is left of the budget
         boolean[] wetV = new boolean[vw * vh];
         int budget = w * h * o.water / 100, river = 0;
+        if (forestLayout()) budget = budget * 125 / 100;        // forest layout: the map is ringed by water, give it more
         fordZone = null;
-        final boolean mt = mountain(), fo = forestLayout();
+        final boolean mt = mountain(), fo = forestLayout(), de = desert();
         planMeadow = null;
         canyonOn = false;
         if (mt && (CANYON_PERCENT >= 100 || rnd.nextInt(100) < CANYON_PERCENT)) canyonOn = buildCanyon(anc);
@@ -3260,6 +3519,8 @@ public final class RandomGen {
             } else if (fo) {
                 wetV = makeCoast(budget, dilate(protect, 1), laneMask(anc, 3.0), laneMask(anc, 3.5));
                 dropIslands(wetV, anc);
+            } else if (de) {
+                makeLakes(wetV, Math.max(12, budget / 3), dilate(protect, 3));      // a few oases only
             } else {
                 boolean[] r = makeRiver(anc, budget);
                 if (r != null) for (int i = 0; i < r.length; i++) if (r[i]) { wetV[i] = true; river++; }
@@ -3277,6 +3538,8 @@ public final class RandomGen {
             if (canyonOn) planCanyon(anc, wet, z[0], z[1]); else planMountain(anc, wet, z[0], z[1], null);
         } else if (fo) {
             planWoods(anc, wet, z[0], z[1], null);
+        } else if (de) {
+            planDesert(anc, wet, z[0], z[1], null);
         } else {
             planRoads(anc, wet, null);
             planForestRock(wet, planRoad, z[0], z[1], fordZone, null);
@@ -3290,9 +3553,17 @@ public final class RandomGen {
 
         // corner levels
         int[] lv = new int[vw * vh];
+        if (de) {
+            // brown sand everywhere, a few scrub-grass patches; smooth() puts a green rim around the oases
+            Arrays.fill(lv, SOIL);
+            double[] gn = noise(vw, vh, 11);
+            double tg = threshold(gn, null, Math.max(3, Math.min(30, 32 - o.dirt)));
+            for (int i = 0; i < lv.length; i++) if (gn[i] > tg) lv[i] = LIGHT;
+            for (int i = 0; i < w * h; i++) if (planRoad[i] || protect[i]) for (int v : cornerIdx(i)) lv[v] = SOIL;
+        } else {
         Arrays.fill(lv, LIGHT);
         double[] nd = noise(vw, vh, 11), ns = noise(vw, vh, 8), bn = noise01(vw, vh, 5);
-        double td = threshold(nd, null, fo ? 55 : 30);          // forest layout: more deep green grass
+        double td = threshold(nd, null, fo ? 82 : 30);          // forest layout: mostly deep green grass, light grass only in the clearings
         boolean[] under = new boolean[vw * vh];                 // vertices of forest and rock cells (dark grass beneath)
         for (int i = 0; i < w * h; i++)
             if (planForest[i] || planRock[i]) for (int v : cornerIdx(i)) under[v] = true;
@@ -3304,12 +3575,12 @@ public final class RandomGen {
         // bare soil under the bases and along the roads, with a light ring so no dark grass touches it
         boolean[] soilV = new boolean[vw * vh], ring = new boolean[vw * vh];
         for (int[] r : baseRects()) {
-            for (int y = Math.max(0, r[1] - 5); y < Math.min(vh, r[3] + 6); y++)
-                for (int x = Math.max(0, r[0] - 5); x < Math.min(vw, r[2] + 6); x++) {
+            for (int y = Math.max(0, r[1] - 8); y < Math.min(vh, r[3] + 9); y++)
+                for (int x = Math.max(0, r[0] - 8); x < Math.min(vw, r[2] + 9); x++) {
                     double dx = Math.max(Math.max(r[0] - x, 0), x - r[2]), dy = Math.max(Math.max(r[1] - y, 0), y - r[3]);
                     double d = Math.sqrt(dx * dx + dy * dy), n = bn[y * vw + x];
-                    if (fo ? (d == 0 ? n > 0.6 : d < 0.2 + 1.0 * n) : (d == 0 ? n > 0.45 : d < 0.4 + 1.8 * n)) soilV[y * vw + x] = true;
-                    if (d < 5) ring[y * vw + x] = true;
+                    if (fo ? (d == 0 ? n > 0.56 : d < 0.3 + 2.4 * n * n) : (d == 0 ? n > 0.45 : d < 0.4 + 1.8 * n)) soilV[y * vw + x] = true;
+                    if (d < (fo ? 6 : 5)) ring[y * vw + x] = true;
                 }
         }
         for (int i = 0; i < w * h; i++) {
@@ -3326,11 +3597,12 @@ public final class RandomGen {
         if (planMeadow != null)
             for (int i = 0; i < w * h; i++) {
                 if (!planMeadow[i]) continue;
-                for (int v : cornerIdx(i)) { ring[v] = true; if (bn[v] > (fo ? 0.58 : 0.42)) soilV[v] = true; }
+                for (int v : cornerIdx(i)) { ring[v] = true; if (bn[v] > (fo ? 0.52 : 0.42)) soilV[v] = true; }
             }
         for (int i = 0; i < lv.length; i++) {
             if (ring[i] && lv[i] == DARK) lv[i] = LIGHT;
             if (soilV[i]) lv[i] = SOIL;
+        }
         }
         for (int i = 0; i < lv.length; i++) if (wetV[i]) lv[i] = WATER;
 
@@ -3350,6 +3622,7 @@ public final class RandomGen {
         report.add("Terrain terencana: " + (mt ? (canyonOn ? "pegunungan, jalan sempit berkelok (" + massifs + " jalur, " + lakeSites.size() + " danau)"
                 : "pegunungan (" + massifs + " punggung gunung, " + lakeSites.size() + " danau)")
                 : fo ? "hutan lebat dengan pesisir (" + lakeSites.size() + " danau)"
+                : de ? "gurun: pasir coklat, batu gunung, pohon mati, oasis"
                 : river > 0 ? "sungai dengan vadum" : "tanpa sungai")
                 + (ponds > 0 ? ", " + ponds + " kolam di hutan" : "") + ", jalan antar basis, air/pantai "
                 + (100 * water / (w * h)) + "% sel"
@@ -3413,6 +3686,7 @@ public final class RandomGen {
         canyonOn = false;
         if (mountain()) { planMountain(anc, wet, z[0], z[1], blk); planReady = true; return; }
         if (forestLayout()) { planWoods(anc, wet, z[0], z[1], blk); planReady = true; return; }
+        if (desert()) { planDesert(anc, wet, z[0], z[1], blk); planReady = true; return; }
         planRoads(anc, wet, blk);
         if (mainRoute == null) planRoads(anc, wet, null);
         planForestRock(wet, planRoad, z[0], z[1], null, blk);

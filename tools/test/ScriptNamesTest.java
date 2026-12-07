@@ -48,14 +48,6 @@ public class ScriptNamesTest {
         check(MapScript.aLabel(20, 61).startsWith("hanya tier 1, jenis unit 1"), "op 20: 61 = tier 1 only, unit 1: " + MapScript.aLabel(20, 61));
         check(MapScript.aLabel(20, 5).startsWith("kedua tier, jenis unit 5"), "op 20: 5 = both tiers: " + MapScript.aLabel(20, 5));
         for (int op = MapScript.OP_MIN; op <= MapScript.OP_MAX; op++) check(MapScript.opKnown(op) && !MapScript.opName(op).contains("belum dipastikan"), "op " + op + " still unnamed");
-        check(MapScript.aLabel(33, 26).startsWith("TIDAK BERPENGARUH"), "op 33 A=26 no effect");
-        check(MapScript.aLabel(33, 20).contains("bm[2] = 0") && MapScript.aLabel(33, 23).contains("bm[2] = 4") && MapScript.aLabel(33, 22).startsWith("KUNCI"), "op 33 tech locks");
-        check(MapScript.aLabel(33, 100, 3).contains("CRASH") && MapScript.aLabel(33, 8, 3).indexOf("CRASH") < 0, "op 33 group crash only for A=0,1,30+");
-        check(MapScript.groupValues(33, 1).length == 3 && MapScript.groupValues(33, 8).length == MapScript.groupValues().length, "op 33 group list");
-        check(MapScript.aLabel(33, 8).contains("x0.4") && MapScript.aLabel(33, 18).contains("x7.6"), "op 33 K>=4 factors");
-        check(MapScript.aLabel(20, 5, 3).contains("CRASH") && MapScript.aLabel(20, 5, 1).indexOf("CRASH") < 0 && MapScript.aLabel(27, 11, 3).indexOf("CRASH") < 0, "group crash on AI-array ops only");
-        check(MapScript.groupValues(32, 1).length == 3 && MapScript.groupValues(27, 11).length == MapScript.groupValues().length, "group list per op");
-        check(MapScript.aLabel(20, 90).contains("CRASH") && MapScript.aLabel(30, 3).contains("CRASH") && MapScript.aLabel(30, 2).indexOf("CRASH") < 0, "op 20/30 A range");
         check(MapScript.aLabel(33, 8).contains("PEMAIN") && MapScript.aLabel(33, 15).contains("MUSUH") && MapScript.aLabel(33, 100).contains("tebar"), "op 33 sub-commands");
         // op 27 decoding (checked against the other editor's JS for every A 0..255 and both sides, see README v1.4.2)
         check(MapScript.spawnLabel(11, 3).equals("10x {Penyerbu, Penyerbu berat, Flamethrower} + 6x {varian TM-40, T-21 Palu, varian T-22, MLRS Grad}"), "27/11/pemain: " + MapScript.spawnLabel(11, 3));

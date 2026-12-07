@@ -352,8 +352,8 @@ public final class MapScript {
             case 20: return "AI: atur unit produksi grup (A = kelas pabrik*30 + kode unit)";
             case 21: return "AI: mulai serangan berkala grup lewat Route (A = selang x200 tik)";
             case 22: return "Label awal loop (tidak melakukan apa-apa, A tidak dipakai)";
-            case 23: return "Ulang ke label (a kali, 255 = terus); setelah selesai izin spawn Op 38 dihapus";
-            case 24: return "Awal: parameter skor akhir (x = faktor bonus waktu, y = batas skor/100) + aturan menang a";
+            case 23: return "Ulang ke label (a kali, 255 = terus)";
+            case 24: return "Awal: posisi kamera (x,y) + aturan menang a";
             case 25: return "Kredit awal: pemain = x*10, musuh = y*10; a = aturan kalah";
             case 26: return "AI: atur titik kumpul ke-a grup di (x,y)";
             case 27: return "Spawn unit di (x,y): a = kode, grup >= 3 = pemain";
@@ -361,8 +361,8 @@ public final class MapScript {
             case 29: return "Tampilkan pesan baku #50; A disimpan sebagai offset teks layar (dugaan: teks tujuan misi)";
             case 30: return "AI: hapus unit produksi grup (A = 0 semua kelas pabrik)";
             case 31: return "AI: hentikan serangan berkala grup (kebalikan op 21)";
-            case 32: return "AI: pilih daftar bangunan yang dipelihara grup (profil a, 0-3)";
-            case 33: return "Perintah multi-fungsi (A = sub-perintah; grup hanya dipakai A=0, 1, dan 30+ dan harus 0-2)";
+            case 32: return "AI: pilih gelombang serang a untuk grup";
+            case 33: return "Perintah multi-fungsi (A = sub-perintah; grup hanya dipakai A=0, 1, dan 30+)";
             case 34: return "Teks kemenangan: pesan nomor a (+ dasar misi)";
             case 35: return "Gerakkan semua unit grup ke (x,y)";
             case 36: return "Pindah kursor pemain dan kamera ke (x,y)";
@@ -433,8 +433,7 @@ public final class MapScript {
             case 28: return new int[]{4, 5, 7, 8};
             case 29: return range(0, 3);
             case 30: return range(0, 2);
-            case 32: return range(0, 3);
-            case 33: return new int[]{0, 1, 8, 9, 15, 17, 18, 19, 20, 21, 22, 23, 29, 80, 100, 150, 200};
+            case 33: return new int[]{0, 1, 8, 9, 15, 17, 18, 19, 21, 22, 23, 29, 80, 100, 150, 200};
             case 34: return new int[]{6};
             case 35: return new int[]{1, 68};
             case 36: return new int[]{4};
@@ -450,71 +449,27 @@ public final class MapScript {
      * the event's group because the units a spawn creates depend on the side (group >= 3 = player).
      */
     public static String aLabel(int op, int a, int group) {
-        String base = aLabelRaw(op, a, group);
-        if (op != 33 && opUsesGroupIndex(op) && (group & 255) > 2)
-            base += "  !! GRUP " + (group & 255) + " MEMBUAT GAME CRASH (larik AI hanya 3 grup), pakai grup 0-2";
-        return base;
-    }
-
-    /**
-     * True for ops that use the event group as an index into the game's 3-element AI arrays (iw, ix, iy, iA, hF, hG, iJ), so
-     * the group must be 0..2: ops 20, 21, 26, 30, 31, 32 (Op 33: see {@link #op33UsesGroup}).
-     */
-    public static boolean opUsesGroupIndex(int op) {
-        return op == 20 || op == 21 || op == 26 || op == 30 || op == 31 || op == 32;
-    }
-
-    private static String aLabelRaw(int op, int a, int group) {
         if (aIsSpawn(op)) return spawnLabel(a, group);
         if (aIsTierUnit(op)) return productionLabel(a);
         switch (op) {
             case 21: return attackIntervalLabel(a);
             case 22: return "diabaikan game (hanya penanda; Op 23 mencari label ini)";
-            case 23: return (a == 255 ? "ulang terus-menerus" : "ulang " + a + " kali")
-                    + " (satu penghitung global, loop tidak bisa bersarang; setelah selesai izin spawn Op 38 dihapus)";
+            case 23: return a == 255 ? "ulang terus-menerus" : "ulang " + a + " kali";
             case 24: return winRuleLabel(a);
             case 25: return loseRuleLabel(a);
-            case 26: return a <= 3 ? "titik Route ke-" + a + " grup (maks 4 titik; hanya dipakai bila data map grup itu punya cukup titik)"
-                    : "!! A >= 4 menimpa jumlah titik dan penunjuk Route (iJ[8], iJ[9]): jangan dipakai";
+            case 26: return "titik kumpul ke-" + a + " (maks 4 per grup)";
             case 28: case 34: case 39: return "pesan nomor " + a + " + dasar misi (teks belum dipetakan)";
             case 29: return "disimpan sebagai offset teks layar (dugaan: teks tujuan misi); peta bawaan memakai 0-3; pesan #50 tetap tampil";
-            case 30: return a > 2 ? "MEMBUAT GAME CRASH (A harus 0-2: hanya 2 kelas pabrik)" : a == 0 ? "kedua kelas pabrik" : a == 1 ? "hanya " + PROD_BLD[0] : "hanya " + PROD_BLD[1];
+            case 30: return a == 0 ? "kedua kelas pabrik" : a == 1 ? "hanya " + PROD_BLD[0] : "hanya " + PROD_BLD[1];
             case 31: return "diabaikan";
-            case 32: return buildListLabel(a);
-            case 33: return op33Label(a, group);
+            case 32: return "gelombang serang #" + a;
+            case 33: return op33Label(a);
             case 35: return "diabaikan game";
             case 36: return "diabaikan game";
             case 37: return "radius " + a + " sel";
             case 38: return "bila unit pemain + " + a + " > 50: Op 27 berikutnya dilewati; bila muat: spawn jalan, "
                     + "event sesudah Op 27 itu dilewati, lalu izin dihapus";
             default: return "arti belum dipastikan";
-        }
-    }
-
-    // ------------------------------------------------------------------ op 24: x and y are score parameters
-    //
-    // Read from h.B() (op 24 stores iq = A, e.M = x, e.N = y) and e.m() (the end-of-mission score, mission won). x and y are NOT
-    // a map position or the camera (the camera is moved by op 36 through e.c()): e.M and e.N are read only in e.m() and saved in
-    // the save game. With x > 0: time bonus T = max(x * 500 - ticks / 20, 0) and the base score is capped at y * 100; with x = 0
-    // there is no time bonus and the cap is 100000. The stock maps back this up: x = 2..7 and y = 12..80 whatever the map size
-    // (y = 80 on the 40x40 map10, y = 50 on maps 3-8 of different sizes).
-
-    // ------------------------------------------------------------------ op 32: the AI build list
-    //
-    // Read from h.D() (case 32: hF[group] = A, hG[group] = the building types of profile A) and h.F() (every cycle, for a group
-    // with hF >= 0 and a living core building: every type of its list that has no building of that group yet is built at a random
-    // cell of the matching AI zone hC). It is NOT an attack wave: attack waves are the Route data and op 21. The profiles live in
-    // the game's resource "a": blob 108 = start of each profile {0, 0, 23, 38, 41}, blob 107 = the building types (ff[i] == i
-    // for 0..15, so the entries are the building type numbers). Every group starts with profile 0 (empty list, set in h.a()),
-    // so an AI group builds nothing until an op 32 gives it profile 1-3. A > 3 reads past the profile table.
-
-    private static String buildListLabel(int a) {
-        switch (a) {
-            case 0: return "daftar kosong (nilai awal tiap grup): AI tidak membangun apa pun";
-            case 1: return "23 bangunan: tipe 8 x2, 9 x6, 10 x2, 11 x2, 13 x5, 14 x6";
-            case 2: return "15 bangunan: tipe 8 x1, 9 x4, 10 x2, 11 x1, 13 x3, 14 x4";
-            case 3: return "3 bangunan: tipe 8 x2, 9 x1";
-            default: return "!! di luar tabel profil (A harus 0-3): game membaca data di luar daftar, hasil tidak terprediksi";
         }
     }
 
@@ -574,8 +529,7 @@ public final class MapScript {
     /** Name of an op 20 code, e.g. "Barak: Infantry | Infantry Center: Assault Ranger | 10 unit". */
     public static String productionLabel(int a) {
         int c = a / TIER_STEP, v = a % TIER_STEP;
-        if (c >= 3) return "MEMBUAT GAME CRASH (A / 30 harus 0-2: hanya 2 kelas pabrik)";
-        if (v >= UNITS_PER_TIER) return "di luar pola kode unit: membaca tabel di luar jangkauan, hasil tidak terprediksi";
+        if (c >= TIERS || v >= UNITS_PER_TIER) return "di luar pola kode unit (nama belum dipastikan)";
         int n = v / 3;
         StringBuilder sb = new StringBuilder();
         for (int k = 0; k < 2; k++) {
@@ -609,41 +563,21 @@ public final class MapScript {
     }
 
     /**
-     * Op 33 sub-commands, read from h.E() of the EN game jar (A selects the command, tested in this order). The group
-     * (hU[5]) indexes boolean[3] hI and byte[3][] hD / hE, so it must be 0..2 for A = 0, 1 and A >= 30 (anything else, including
-     * the 0x80 swap flag, throws ArrayIndexOutOfBounds); A = 2..29 change global values and ignore it.
-     * A = 21..23 only OR bits into gi, the per-mission mask of LOCKED research items (h.n(i) adds an item to the researchable set gh
-     * only when its gi bit is clear, and the AI researches only items whose gi bit is clear). Nothing in Op 33 clears gi bits; the
-     * start value of gi comes from the game's own table (resource "a", block 128) by mission stage u: stage 0 locks 44 of 48 items,
-     * stage 1 26, stage 2 21, stage 3 five (11, 12, 14, 35, 38), stage 4 two (14, 38), stage 5 and above none.
-     * Multipliers (v = gv for A = 2..9, v = gw = A + 1 for A = 10..19): h.C() (op 27 spawns; gw when the spawn owner is the enemy
-     * side, else gv) and h.J() (AI production, gw only) scale a batch by zd.gv / zd.gw / 10, only when the difficulty K > 0.
-     * K = 1..3: factor = max(1, 10 + (v - 10) * K / 2) / 10, exact "v / 10" at K = 2. K >= 4 (added by the mod): player
-     * max(3, v / 2) / 10, enemy v * 4 / 10. Defaults gv = gw = 10.
+     * Op 33 sub-commands, read from h.E() (A selects the command, tested in this order). The group is used only by A = 0, 1
+     * and A >= 30; A = 2..29 change global values and ignore it. Multipliers: h.C() (op 27 spawns) and h.J() (AI production)
+     * scale a batch by zd.gv / zd.gw / 10, only when the difficulty K > 0; for K = 1..3 the factor is (10 + (v - 10) * K / 2) / 10,
+     * so "x a/10" is exact at difficulty 2. Defaults: gv = gw = 10.
      */
-    private static String op33Label(int a, int group) {
-        boolean badGroup = (group & 255) > 2;
-        String crash = badGroup ? "  !! GRUP " + (group & 255) + " MEMBUAT GAME CRASH, pakai grup 0-2" : "";
-        if (a == 0) return "aktifkan AI grup (hI[grup] = true; AI baru jalan bila diaktifkan)" + crash;
-        if (a == 1) return "aktifkan AI grup + bangun tembok musuh level 0 (sel 1101) di zona tembok (hE) grup, hanya pada sel yang masih kosong" + crash;
-        if (a < 10) return "pengali pasukan PEMAIN gv = " + a + " (kesulitan 1-3: x" + a / 10.0 + " pada kesulitan 2; kesulitan 4+: x"
-                + Math.max(3, a / 2) / 10.0 + "; kesulitan 0: tidak berlaku; global, grup diabaikan; dipakai Op 27 sisi pemain)";
-        if (a < 20) return "pengali pasukan MUSUH gw = " + (a + 1) + " (kesulitan 1-3: x" + (a + 1) / 10.0 + " pada kesulitan 2; kesulitan 4+: x"
-                + (a + 1) * 4 / 10.0 + "; kesulitan 0: tidak berlaku; global, grup diabaikan; dipakai Op 27 sisi musuh dan produksi AI)";
-        if (a == 20) return "reset bm[2] = 0; tidak mengubah daftar riset terkunci (gi); global, grup diabaikan";
-        if (a == 21) return "KUNCI riset teknologi no. 13 dan 14 (tambah ke daftar terkunci gi) + bm[2] = 0; tidak ada nilai A yang membuka kunci; global, grup diabaikan";
-        if (a == 22) return "KUNCI riset teknologi no. 11-14 (tambah ke gi) + bm[2] = 2; global, grup diabaikan";
-        if (a == 23) return "KUNCI riset teknologi no. 7, 9-14, 16, 20 (tambah ke gi) + bm[2] = 4; global, grup diabaikan";
-        if (a < 29) return "TIDAK BERPENGARUH: hanya disimpan sebagai tingkat (e.bo) di save game, tidak dibaca gameplay";
-        if (a == 29) return "set flag iK = 1 (global, grup diabaikan, direset tiap map baru, ikut tersimpan): unit musuh yang mengikuti Route dan "
-                + "macet di waypoint ke-(N-3) menunggu sampai timer serang grup habis, tidak lanjut ke waypoint berikut (dari bytecode, belum diuji in-game)";
-        return "tebar objek rintangan acak di zona objek (hD) grup, " + a + " percobaan; titik acak di zona, hanya dipasang bila sel kosong "
-                + "dan kurang dari 5 sel berkode 121-123 di area 3x3 sekitarnya (kode 121 + acak % jumlah variasi); butuh zona hD"
-                + crash;
+    private static String op33Label(int a) {
+        if (a == 0) return "aktifkan AI grup";
+        if (a == 1) return "aktifkan AI grup + bangun tembok musuh level 0 di zona tembok (hE) grup, hanya pada sel yang masih kosong";
+        if (a < 10) return "pengali pasukan PEMAIN = " + a + " (x" + a / 10.0 + " pada kesulitan 2; global, grup diabaikan; dipakai Op 27, kesulitan > 0)";
+        if (a < 20) return "pengali pasukan MUSUH = " + (a + 1) + " (x" + (a + 1) / 10.0 + " pada kesulitan 2; global, grup diabaikan; dipakai Op 27 dan produksi AI, kesulitan > 0)";
+        if (a < 29) return "tingkat teknologi " + a + " (global, grup diabaikan)"
+                + (a >= 21 && a <= 23 ? "; membuka paket unit" : a == 20 ? "; tanpa membuka paket" : "; hanya mengubah tingkat");
+        if (a == 29) return "set flag iK (global, grup diabaikan; perilaku belum dirinci)";
+        return "tebar objek rintangan acak di zona objek (hD) grup, " + a + " percobaan (gagal bila sel terisi atau tetangganya sudah padat)";
     }
-
-    /** True when Op 33 with this A reads the event group (and so needs group 0..2). */
-    public static boolean op33UsesGroup(int a) { return a <= 1 || a >= 30; }
 
     // ------------------------------------------------------------------ op 27: what a spawn event creates
     //
@@ -721,12 +655,6 @@ public final class MapScript {
     /** Group numbers offered in the dialog. */
     public static int[] groupValues() {
         return new int[]{0, 1, 2, ENEMY_PLAYER_TYPE_0, ENEMY_PLAYER_TYPE_0 + 1, ENEMY_PLAYER_TYPE_0 + 2, 3, GROUP_PLAYER_RED};
-    }
-
-    /** Group choices for a given op / A: Op 33 with A = 0, 1 or >= 30 indexes 3-element arrays, so only 0..2 are safe. */
-    public static int[] groupValues(int op, int a) {
-        if ((op == 33 && op33UsesGroup(a)) || opUsesGroupIndex(op)) return new int[]{0, 1, 2};
-        return groupValues();
     }
 
     /** Name of an event group: 0-2 = AI group of the enemy, 3 and up = player side (as op 27 uses it). */

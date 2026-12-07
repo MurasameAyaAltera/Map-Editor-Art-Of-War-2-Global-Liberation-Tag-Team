@@ -53,6 +53,9 @@ public class EditorActivity extends Activity implements MapView.Listener {
     private JarProject project;          // the opened JAR, or the single-map project of "Edit map langsung"
     private boolean direct;              // true = no JAR behind this map: it is saved as a raw map file
     private boolean closeAfterExport;     // direct mode: leave the editor once the file was written
+    /** >= 0: peta ini adalah misi nomor (ccIdx+1) Custom Campaign; Simpan menulis byte peta kembali ke misi itu. */
+    private int ccIdx = -1;
+    private Button btnName;
     private byte[] savedSnapshot;        // map bytes at open / last save (direct mode: detects unsaved edits)
     private MapView view;
     private TextView info, title;
@@ -84,6 +87,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
     /** Last used random-generator settings (kept while the app runs). */
     private static RandomGen.Options genLast;
     private static boolean genVisibleOnly = false;
+    private static boolean genSwitch = true;      // Desert: move the map to tileset 1 (remembered between dialogs)
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
 
@@ -91,6 +95,12 @@ public class EditorActivity extends Activity implements MapView.Listener {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         direct = getIntent().getBooleanExtra("direct", false);
+        ccIdx = getIntent().getIntExtra("cc", -1);
+        if (ccIdx >= 0) {
+            // misi Custom Campaign: satu peta tanpa JAR (seperti edit langsung), tapi tersimpan ke daftar misi
+            if (Session.campaign == null || ccIdx >= Session.campaign.size()) { finish(); return; }
+            direct = true;
+        }
         JarProject p = direct ? Session.direct : Session.project;
         project = p;
         int idx = getIntent().getIntExtra("idx", -1);
@@ -105,28 +115,9 @@ public class EditorActivity extends Activity implements MapView.Listener {
             Session.snapName = entry.name;
         }
 
-        TreeSet<Integer> tiles = new TreeSet<Integer>(), objs = new TreeSet<Integer>();
-        for (JarProject.Entry e : p.maps) {
-            if (e.map.tileset != m.tileset) continue;
-            for (int t : e.map.tiles) tiles.add(t);
-            for (int[] o : e.map.objects) objs.add(o[0]);
-        }
-        tileset = m.tileset;
         roundTrip = m.roundTrip();
-        art = Session.art(p);
-        tileIds = toArray(canonTiles(tiles));
-        objIds = toArray(objs);
-        allTileIds = tileIds;
-        allObjIds = objIds;
-        if (art != null && art.tileCount(tileset) > 0) {
-            TreeSet<Integer> at = new TreeSet<Integer>(), ao = new TreeSet<Integer>();
-            for (int i = 0; i < art.tileCount(tileset); i++) at.add(i);
-            allTileIds = toArray(canonTiles(at));
-            for (int i = 0; i < art.objectCount(tileset); i++) ao.add(i);
-            allObjIds = toArray(ao);
-        }
-        tile = tileIds.length > 0 ? tileIds[0] : 0;
-        objType = objIds.length > 0 ? objIds[0] : 0;
+        art = Session.art(gameSource());
+        loadTilesetPalette();
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -247,15 +238,16 @@ public class EditorActivity extends Activity implements MapView.Listener {
         root.addView(info);
 
         LinearLayout bottom = new LinearLayout(this);
-        addBtn(bottom, "Undo", new View.OnClickListener() { public void onClick(View v) { view.undo(); updateTitle(); refreshToolLabels(); cekListrik(); } });
-        addBtn(bottom, "Redo", new View.OnClickListener() { public void onClick(View v) { view.redo(); updateTitle(); refreshToolLabels(); cekListrik(); } });
+        addBtn(bottom, "Undo", new View.OnClickListener() { public void onClick(View v) { view.undo(); syncTileset(); updateTitle(); refreshToolLabels(); cekListrik(); } });
+        addBtn(bottom, "Redo", new View.OnClickListener() { public void onClick(View v) { view.redo(); syncTileset(); updateTitle(); refreshToolLabels(); cekListrik(); } });
         addBtn(bottom, "Zoom +", new View.OnClickListener() { public void onClick(View v) { view.zoom(1.3f); } });
         addBtn(bottom, "Zoom -", new View.OnClickListener() { public void onClick(View v) { view.zoom(1f / 1.3f); } });
         addBtn(bottom, "Normal", new View.OnClickListener() { public void onClick(View v) { view.fit(); } });
         root.addView(bottom);
 
         LinearLayout bottom2 = new LinearLayout(this);
-        addBtn(bottom2, "Name", new View.OnClickListener() { public void onClick(View v) { rename(); } });
+        btnName = addBtn(bottom2, "Name", new View.OnClickListener() { public void onClick(View v) { rename(); } });
+        if (ccIdx >= 0) btnName.setEnabled(false);   // judul misi diubah di layar Custom Campaign
         btnPalette = addBtn(bottom2, "All", new View.OnClickListener() {
             public void onClick(View v) {
                 showAll = !showAll;
@@ -265,14 +257,49 @@ public class EditorActivity extends Activity implements MapView.Listener {
         });
         btnPalette.setEnabled(art != null);
         addBtn(bottom2, "Random", new View.OnClickListener() { public void onClick(View v) { randomDialog(); } });
-        addBtn(bottom2, direct ? "Save" : "Export", new View.OnClickListener() { public void onClick(View v) { exportMap(); } });
-        addBtn(bottom2, "Done", new View.OnClickListener() { public void onClick(View v) { leave(); } });
+        addBtn(bottom2, ccIdx >= 0 ? "Simpan Misi" : direct ? "Save" : "Export", new View.OnClickListener() { public void onClick(View v) { exportMap(); } });
+        addBtn(bottom2, "Done", new View.OnClickListener() { public void onClick(View v) { done(); } });
         root.addView(bottom2);
 
         setContentView(root);
         updateTitle();
         setMode(MapView.PAN);
         warmArt();
+    }
+
+    /** Reads the palette ids and the tileset of the map being edited (also again after a generated Desert map moved it to tileset 1, or after Undo / Redo moved it back). */
+    private void loadTilesetPalette() {
+        JarProject p = project;
+        AowMap m = entry.map;
+        TreeSet<Integer> tiles = new TreeSet<Integer>(), objs = new TreeSet<Integer>();
+        for (JarProject.Entry e : p.maps) {
+            if (e.map.tileset != m.tileset) continue;
+            for (int t : e.map.tiles) tiles.add(t);
+            for (int[] o : e.map.objects) objs.add(o[0]);
+        }
+        tileset = m.tileset;
+        tileIds = toArray(canonTiles(tiles));
+        objIds = toArray(objs);
+        allTileIds = tileIds;
+        allObjIds = objIds;
+        if (art != null && art.tileCount(tileset) > 0) {
+            TreeSet<Integer> at = new TreeSet<Integer>(), ao = new TreeSet<Integer>();
+            for (int i = 0; i < art.tileCount(tileset); i++) at.add(i);
+            allTileIds = toArray(canonTiles(at));
+            for (int i = 0; i < art.objectCount(tileset); i++) ao.add(i);
+            allObjIds = toArray(ao);
+        }
+        tile = tileIds.length > 0 ? tileIds[0] : 0;
+        objType = objIds.length > 0 ? objIds[0] : 0;
+    }
+
+    /** Palette, art and tool selection follow the map's tileset when generate / Undo / Redo changed it. */
+    private void syncTileset() {
+        if (entry.map.tileset == tileset) return;
+        loadTilesetPalette();
+        buildPalette();
+        warmArt();
+        view.invalidate();
     }
 
     /** Decodes the game's images for this tileset off the UI thread, then refreshes palette + map. */
@@ -1121,7 +1148,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
         final EditText fB = numField(form, "Jeda (x10 tik)", e0[4]);
         final ChoiceField fG = new ChoiceField(this, form, "Grup (ketuk untuk memilih)", "Pilih Grup", e0[5],
                 0, 255, true, new ChoiceField.Source() {
-            public int[] values() { return MapScript.groupValues(fOp.get(), fA.get()); }
+            public int[] values() { return MapScript.groupValues(); }
             public String label(int v) { return MapScript.groupLabel(v); }
         });
         grp[0] = fG;
@@ -1165,7 +1192,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
                 final int pos = num(fPos, maxPos);
                 if (v[0] < 20 || v[0] > 39) { toast("Op harus 20-39"); return; }
                 for (int k = 1; k < 6; k++) if (v[k] < 0 || v[k] > 255) { toast("X, Y, A, Jeda, Grup harus 0-255"); return; }
-                if (v[0] == 27 && (v[1] >= m.width || v[2] >= m.height)) { toast("Posisi di luar peta"); return; }   // op 24: X,Y are score parameters, not a cell
+                if ((v[0] == 27 || v[0] == 24) && (v[1] >= m.width || v[2] >= m.height)) { toast("Posisi di luar peta"); return; }
                 if (pos < 1 || pos > maxPos) { toast("Urutan harus 1-" + maxPos); return; }
                 final int j = pos - 1;
                 boolean occupied = index < 0 ? j < n : j != index;
@@ -1264,6 +1291,14 @@ public class EditorActivity extends Activity implements MapView.Listener {
 
     /** Writes the current map as a raw map file (same bytes the JAR would contain for it). */
     private void exportMap() {
+        if (ccIdx >= 0) {                      // misi campaign: tidak ada file, tulis byte peta kembali ke misi
+            boolean ok = saveToMission();
+            if (closeAfterExport) {
+                closeAfterExport = false;
+                if (ok) closeEditor();
+            }
+            return;
+        }
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("application/octet-stream");
@@ -1271,9 +1306,41 @@ public class EditorActivity extends Activity implements MapView.Listener {
         startActivityForResult(i, REQ_EXPORT);
     }
 
+    /** Proyek sumber gambar dan tabel blokir: untuk misi campaign, JAR yang dibuka bila ada (mod boleh mengganti gambar). */
+    private JarProject gameSource() {
+        return (ccIdx >= 0 && Session.project != null) ? Session.project : project;
+    }
+
     /** The game's walkability tables: from the opened jar, else the copies bundled with the app. */
     private Passability passability() {
-        return Session.passability(project);
+        return Session.passability(gameSource());
+    }
+
+    /**
+     * Menulis byte peta yang sedang diedit kembali ke misi Custom Campaign (ccIdx). Ukuran di atas batas game tetap
+     * disimpan (agar kerja tidak hilang) tetapi diberi peringatan; layar Custom Campaign menandainya merah dan
+     * penulisan ke JAR menolaknya. Mengembalikan false bila gagal.
+     */
+    private boolean saveToMission() {
+        aowtool.CustomCampaign cc = Session.campaign;
+        if (cc == null || ccIdx < 0 || ccIdx >= cc.size()) { toast("Misi tidak ditemukan; perubahan tidak tersimpan."); return false; }
+        byte[] bytes;
+        try {
+            bytes = mapBytes();
+        } catch (RuntimeException ex) {
+            toast("Gagal menyiapkan map: " + ex);
+            return false;
+        }
+        cc.missions.get(ccIdx).setMapFile(bytes);
+        cc.dirty = true;
+        savedSnapshot = bytes;
+        int len = bytes.length - 2;
+        if (len > aowtool.CustomCampaign.MAX_MAP_LEN)
+            toast("Misi " + (ccIdx + 1) + " tersimpan, tetapi peta " + len + " B melebihi batas "
+                    + aowtool.CustomCampaign.MAX_MAP_LEN + " B. Kurangi objek/bangunan/skrip sebelum menulis ke JAR.");
+        else
+            toast("Misi " + (ccIdx + 1) + " tersimpan (" + len + "/" + aowtool.CustomCampaign.MAX_MAP_LEN + " B).");
+        return true;
     }
 
     private byte[] mapBytes() {
@@ -1403,12 +1470,13 @@ public class EditorActivity extends Activity implements MapView.Listener {
         TextView designedHint = new TextView(this);
         designedHint.setText("Merencanakan jalan antar basis, hutan berumpun, dan bangunan berbaris. River: sungai dengan tempat "
                 + "menyeberang, kolam, dan punggung batu. Mountain: bingkai dan punggung gunung, danau berbingkai gunung, "
-                + "lembah dengan jalan rapi. Forest: serba hijau, rumpun pohon jarang dengan jalan sempit berkelok, pesisir dan danau, "
-                + "padang terbuka di sekitar basis. Matikan untuk acak murni seperti versi lama.");
+                + "lembah dengan jalan rapi. Forest: serba hijau, rumpun-rumpun pohon tersebar merata di seluruh peta dengan celah sempit berkelok, pesisir dan danau, "
+                + "padang terbuka di sekitar basis. Desert: pasir coklat, punggung batu, pohon mati jarang, oasis kecil. Matikan untuk acak murni seperti versi lama.");
         designedHint.setTextSize(12);
         designedHint.setPadding(dp(24), 0, 0, dp(6));
         form.addView(designedHint);
-        final RadioButton[] layout = choices(form, new String[]{"River", "Mountain", "Forest"}, last.layout);
+        final RadioButton[] layout = choices(form, new String[]{"River", "Mountain", "Forest", "Desert"}, last.layout);
+        final CheckBox cSwitch = check(form, "Desert / Forest: pindah peta ke tileset 1 (tanah coklat besar)", genSwitch);
         for (RadioButton rb : layout) rb.setEnabled(cDesigned.isChecked());
         cDesigned.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             public void onCheckedChanged(CompoundButton b, boolean on) { for (RadioButton rb : layout) rb.setEnabled(on); }
@@ -1424,6 +1492,25 @@ public class EditorActivity extends Activity implements MapView.Listener {
         final SeekBar sForest = slider(s2, "Hutan", "%", 0, 80, last.forest);
         final SeekBar sRock = slider(s2, "Gunung / batu", "%", 0, 20, last.rock);
         final CheckBox cReplaceObj = check(s2, "Hapus objek lama dulu", last.replaceObjects);
+
+        // The tileset switch only works for Desert and Forest with terrain and objects (old objects replaced); Undo brings the old tileset back.
+        final Runnable switchState = new Runnable() {
+            public void run() {
+                boolean on = cDesigned.isChecked() && (layout[3].isChecked() || layout[2].isChecked()) && cTerrain.isChecked() && cObjects.isChecked() && cReplaceObj.isChecked();
+                cSwitch.setEnabled(on);
+            }
+        };
+        CompoundButton.OnCheckedChangeListener switchListener = new CompoundButton.OnCheckedChangeListener() {
+            public void onCheckedChanged(CompoundButton b, boolean on) { switchState.run(); }
+        };
+        cDesigned.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            public void onCheckedChanged(CompoundButton b, boolean on) { for (RadioButton rb : layout) rb.setEnabled(on); switchState.run(); }
+        });
+        for (RadioButton rb : layout) rb.setOnCheckedChangeListener(switchListener);
+        cTerrain.setOnCheckedChangeListener(switchListener);
+        cObjects.setOnCheckedChangeListener(switchListener);
+        cReplaceObj.setOnCheckedChangeListener(switchListener);
+        switchState.run();
 
         final CheckBox cBuildings = check(form, "Bangunan", last.buildings);
         LinearLayout s3 = section(form, cBuildings);
@@ -1468,9 +1555,11 @@ public class EditorActivity extends Activity implements MapView.Listener {
                     public void onClick(DialogInterface d, int w) {
                         RandomGen.Options o = new RandomGen.Options();
                         o.designed = cDesigned.isChecked();
-                        o.layout = layout[2].isChecked() ? RandomGen.Options.FOREST : layout[1].isChecked() ? RandomGen.Options.MOUNTAIN : RandomGen.Options.RIVER;
+                        o.layout = layout[3].isChecked() ? RandomGen.Options.DESERT : layout[2].isChecked() ? RandomGen.Options.FOREST : layout[1].isChecked() ? RandomGen.Options.MOUNTAIN : RandomGen.Options.RIVER;
                         o.terrain = cTerrain.isChecked();
                         o.objects = cObjects.isChecked();
+                        genSwitch = cSwitch.isChecked();
+                        o.switchTileset = cSwitch.isEnabled() && genSwitch;
                         o.buildings = cBuildings.isChecked();
                         o.paths = cPaths.isChecked();
                         o.water = value(sWater, 0);
@@ -1506,18 +1595,38 @@ public class EditorActivity extends Activity implements MapView.Listener {
     /** Generates on a copy off the UI thread, then applies the result as one undo step. */
     private void runRandom(final RandomGen.Options o, final Passability pass) {
         final AowMap work = entry.map.copy();
+        final AowMap spare = o.terrain ? entry.map.copy() : null;   // second try when the first result is too big for the game
+        final int tilesetBefore = entry.map.tileset;
         final AlertDialog busy = new AlertDialog.Builder(this).setMessage("Mengacak peta...").setCancelable(false).show();
         new Thread(new Runnable() {
             public void run() {
-                String report = null, error = null;
+                String report = null, error = null, note = "";
+                AowMap result = work;
                 try {
                     report = RandomGen.generate(work, pass, o);
+                    // Terrain makes almost one run per cell (about 2 bytes each); a big map can pass the game's buffer (20000 bytes) and
+                    // the game then loses the script, zones and briefing. Try again with look-alike ground tiles merged (same seed, same layout).
+                    if (spare != null && work.toBytes().length > AowMap.MAX_FILE_BYTES) {
+                        o.compactTiles = true;
+                        try {
+                            report = RandomGen.generate(spare, pass, o);
+                            result = spare;
+                            note = "\nTile rumput/tanah sejenis digabung supaya peta muat di batas game.";
+                        } finally {
+                            o.compactTiles = false;
+                        }
+                    }
+                    int size = result.toBytes().length;
+                    if (size > AowMap.MAX_FILE_BYTES)
+                        note += "\nPERINGATAN: ukuran peta " + size + " byte, melewati batas game " + AowMap.MAX_FILE_BYTES
+                                + " byte. Kurangi Hutan / Air / Tanah, lalu acak lagi.";
                 } catch (IllegalStateException e) {
                     error = e.getMessage();
                 } catch (RuntimeException e) {
                     error = e.toString();
                 }
-                final String ok = report, bad = error;
+                final String ok = report, bad = error, extra = note;
+                final AowMap done = result;
                 runOnUiThread(new Runnable() {
                     public void run() {
                         if (isFinishing() || isDestroyed()) return;
@@ -1527,11 +1636,13 @@ public class EditorActivity extends Activity implements MapView.Listener {
                             toast("Gagal mengacak: " + bad);
                             return;
                         }
-                        view.applyGenerated(work);
+                        view.applyGenerated(done);
+                        syncTileset();
+                        if (entry.map.tileset != tilesetBefore) toast("Tileset peta diganti ke " + entry.map.tileset + ". Undo mengembalikannya.");
                         updateTitle();
                         refreshToolLabels();
                         cekListrik();
-                        info.setText(ok + "\nSeed " + o.seed + ". Tekan Undo untuk membatalkan, atau Acak lagi untuk hasil lain.");
+                        info.setText(ok + extra + "\nSeed " + o.seed + ". Tekan Undo untuk membatalkan, atau Acak lagi untuk hasil lain.");
                     }
                 });
             }
@@ -1753,11 +1864,26 @@ public class EditorActivity extends Activity implements MapView.Listener {
         }
     }
 
+    /** Done: misi Custom Campaign langsung tersimpan ke daftar misi (tanpa tanya); selain itu sama dengan Back. */
+    private void done() {
+        if (ccIdx >= 0) {
+            if (hasUnsavedEdits() && !saveToMission()) return;
+            closeEditor();
+            return;
+        }
+        leave();
+    }
+
     /** Done / Back: when there are changes, ask whether to keep them instead of keeping them silently. */
     private void leave() {
         if (!hasUnsavedEdits()) { closeEditor(); return; }
         AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Simpan perubahan?");
-        if (direct) {
+        if (ccIdx >= 0) {
+            b.setMessage("Peta Misi " + (ccIdx + 1) + " sudah diubah. Simpan perubahan ke Custom Campaign?")
+                    .setPositiveButton("Simpan", new DialogInterface.OnClickListener() {
+                        public void onClick(DialogInterface d, int w) { closeAfterExport = true; exportMap(); }
+                    });
+        } else if (direct) {
             b.setMessage("Perubahan di map ini belum disimpan sebagai file. Simpan sebelum keluar?")
                     .setPositiveButton("Simpan", new DialogInterface.OnClickListener() {
                         public void onClick(DialogInterface d, int w) { closeAfterExport = true; exportMap(); }

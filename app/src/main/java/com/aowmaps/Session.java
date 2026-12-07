@@ -24,6 +24,12 @@ final class Session {
     static JarProject direct;
 
     /**
+     * Custom Campaign yang sedang diedit (dari cc/c JAR yang dibuka, dari proyek .aowcc, atau baru). Null = belum ada.
+     * Statis supaya bertahan antara layar utama, layar Custom Campaign, dan canvas editor peta.
+     */
+    static aowtool.CustomCampaign campaign;
+
+    /**
      * State of the map being edited as it was when the editor opened it, so "Buang" can undo every edit.
      * Static so it survives the editor being recreated (e.g. screen rotation).
      */

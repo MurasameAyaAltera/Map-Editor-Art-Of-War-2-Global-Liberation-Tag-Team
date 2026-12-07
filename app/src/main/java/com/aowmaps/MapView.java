@@ -122,6 +122,7 @@ public class MapView extends View {
         ArrayList<int[]> blds = new ArrayList<int[]>();
         byte[] rest;
         boolean[] forced;
+        int tileset;          // a generated Desert map can move to another tileset; Undo / Redo bring it back
     }
     private final ArrayList<Snap> undo = new ArrayList<Snap>();
     private final ArrayList<Snap> redo = new ArrayList<Snap>();
@@ -237,10 +238,12 @@ public class MapView extends View {
         for (int[] b : map.buildings) s.blds.add(b.clone());
         s.rest = map.rest.clone();
         s.forced = map.forced == null ? null : map.forced.clone();
+        s.tileset = map.tileset;
         return s;
     }
 
     private void restore(Snap s) {
+        map.tileset = s.tileset;
         System.arraycopy(s.tiles, 0, map.tiles, 0, s.tiles.length);
         map.objects.clear();
         map.objects.addAll(s.objs);
@@ -290,6 +293,7 @@ public class MapView extends View {
         s.blds.addAll(r.buildings);
         s.rest = r.rest;
         s.forced = r.forced;
+        s.tileset = r.tileset;
         restore(s);
     }
 
@@ -639,10 +643,9 @@ public class MapView extends View {
         }
     }
 
-    /** True for events whose x,y mean a place on the map (spawn, or any other op with real coordinates). Op 24's x,y are score parameters, never a place. */
+    /** True for events whose x,y mean a place on the map (spawn, start camera, or any other op with real coordinates). */
     public static boolean eventHasPlace(int[] e) {
-        if (e[0] == 24) return false;
-        if (e[0] == 27) return true;
+        if (e[0] == 27 || e[0] == 24) return true;
         return (e[1] != 0 || e[2] != 0) && !(e[1] == 100 && e[2] == 100);
     }
 
@@ -655,7 +658,7 @@ public class MapView extends View {
             if (e[1] < x0 - 1 || e[1] > x1 || e[2] < y0 - 1 || e[2] > y1) continue;
             float cx = offX + (e[1] + 0.5f) * cw, cy = offY + (e[2] + 0.5f) * chh;
             float r = Math.max(5f, Math.min(cw, chh * 1.5f) * 0.5f);
-            int col = e[0] == 27 ? (MapScript.isPlayerGroup(e[5]) ? 0xFF7B1FA2 : 0xFF2E7D32) : 0xFF6D4C41;
+            int col = e[0] == 27 ? (MapScript.isPlayerGroup(e[5]) ? 0xFF7B1FA2 : 0xFF2E7D32) : e[0] == 24 ? 0xFFF9A825 : 0xFF6D4C41;
             pp.setStyle(Paint.Style.FILL);
             pp.setColor(col);
             if (e[0] == 27) c.drawCircle(cx, cy, r, pp); else c.drawRect(cx - r, cy - r * 0.8f, cx + r, cy + r * 0.8f, pp);
