@@ -1490,6 +1490,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(24), 0, 0, dp(6));
         box.setVisibility(owner.isChecked() ? View.VISIBLE : View.GONE);
+        owner.setTag(box);                                // a later listener on the same checkbox must keep toggling the section
         owner.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             public void onCheckedChanged(CompoundButton b, boolean on) { box.setVisibility(on ? View.VISIBLE : View.GONE); }
         });
@@ -1554,7 +1555,10 @@ public class EditorActivity extends Activity implements MapView.Listener {
             }
         };
         CompoundButton.OnCheckedChangeListener switchListener = new CompoundButton.OnCheckedChangeListener() {
-            public void onCheckedChanged(CompoundButton b, boolean on) { switchState.run(); }
+            public void onCheckedChanged(CompoundButton b, boolean on) {
+                if (b.getTag() instanceof View) ((View) b.getTag()).setVisibility(on ? View.VISIBLE : View.GONE);
+                switchState.run();
+            }
         };
         cDesigned.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             public void onCheckedChanged(CompoundButton b, boolean on) { for (RadioButton rb : layout) rb.setEnabled(on); switchState.run(); }
