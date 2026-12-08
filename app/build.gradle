@@ -10,8 +10,8 @@ android {
         applicationId 'com.aowmod.gl.mapeditor'
         minSdk 21
         targetSdk 34
-        versionCode 51
-        versionName '1.9.4'
+        versionCode 52
+        versionName '1.9.5'
     }
     // Kunci tanda tangan tetap dari GitHub Secrets (disiapkan oleh .github/workflows/build.yml); tidak disimpan di repo.
     // Build lokal tanpa variabel SIGNING_KEYSTORE memakai kunci debug biasa.

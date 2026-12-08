@@ -510,3 +510,11 @@ Pasangan game: `AoW_2_GL_RestartFix2.jar` (Stage 5 save terpisah per menu + perb
   `java -cp <aowtool>:<test> Stage5JarTest AoW_2_GL_RestartFix2.jar <e.class sebelum Stage 5> app/src/main/assets/rmn.class app/src/main/assets/crk/CCamp.class [hasil.jar]`
   (`PatcherTest` dibutuhkan sebagai pustaka oleh `Stage5JarTest`; perbaikan kecil: konstruktor `null` ambigu.)
 - Belum diuji: build APK (tanpa Android SDK di lingkungan ini), dan simpan JAR dari editor di perangkat.
+
+## Penyesuaian ke game Stage 8 (v1.9.5)
+Pasangan game: `AoW_2_GL.jar` terbaru (Stage 6 sampai 8: save SELECT MAP / RANDOM MAP hilang saat menang, statistik pertempuran Custom Campaign, CONTINUE memuat save per judul Custom Campaign, perbaikan tombol Back dan blink).
+- **Aset**: `assets/rmn.class` dan `assets/crk/CCamp.class` diganti dengan class dari JAR Stage 8 (identik byte). Tanpa penggantian ini, Simpan JAR dengan Custom Campaign menimpa dua class itu dengan versi lama dan perbaikan Stage 6-8 hilang dari JAR hasil.
+- **`CustomCampaignPatcher.patchEClass`**: `e.ao()V` kini ikut dijadikan public (Stage 8: `rmn.ccGo` memanggilnya untuk memuat save Custom Campaign; game membangun dengan `PUBFLAG_EXTRA="j()V,aj()V,ao()V"`). Idempoten; JAR Stage 5-7 yang `ao()`-nya belum public ikut diperbaiki.
+- **Aset game untuk Edit map langsung**: `assets/game/i0`, `assets/game/maps/map1..15` dan `maps.idx` disamakan dengan JAR terbaru (`d0` dan `ml` sudah identik).
+- **Uji desktop** (JAR Stage 8, 37 map + 2 campaign): semua map terbaca dan ditulis ulang byte-identik, 0 error pada Info untuk 37 map; Simpan JAR dengan hook menghasilkan JAR yang identik byte dengan masukan (selisih hanya nomor versi `maps.idx`); `AoFlagTest` (baru): `e.class` dengan `ao()` non-public dipulihkan identik dengan `e.class` JAR; semua tile/objek `i0` terdekode (0 null).
+- Belum diuji: build APK (tanpa Android SDK di lingkungan ini) dan simpan JAR di perangkat.

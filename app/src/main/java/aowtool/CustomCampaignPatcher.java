@@ -114,7 +114,7 @@ public final class CustomCampaignPatcher implements JarProject.WriteHook {
 
     // ------------------------------------------------------------------ e.class
 
-    private static final String[][] PUBLIC_METHODS = {{"al", "()V"}, {"c", "(B)V"}, {"a", "(I)V"}, {"j", "()V"}, {"aj", "()V"}};
+    private static final String[][] PUBLIC_METHODS = {{"al", "()V"}, {"c", "(B)V"}, {"a", "(I)V"}, {"j", "()V"}, {"aj", "()V"}, {"ao", "()V"}};
 
     /** awal dm yang disisipkan: iload 4; ifge +11; iload 4; sipush 255; iand; istore 4. */
     static final byte[] DM_INS = {0x15, 0x04, (byte) 0x9C, 0x00, 0x0B, 0x15, 0x04, 0x11, 0x00, (byte) 0xFF, 0x7E, 0x36, 0x04};
