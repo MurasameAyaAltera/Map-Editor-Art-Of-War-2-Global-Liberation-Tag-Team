@@ -518,3 +518,6 @@ Pasangan game: `AoW_2_GL.jar` terbaru (Stage 6 sampai 8: save SELECT MAP / RANDO
 - **Aset game untuk Edit map langsung**: `assets/game/i0`, `assets/game/maps/map1..15` dan `maps.idx` disamakan dengan JAR terbaru (`d0` dan `ml` sudah identik).
 - **Uji desktop** (JAR Stage 8, 37 map + 2 campaign): semua map terbaca dan ditulis ulang byte-identik, 0 error pada Info untuk 37 map; Simpan JAR dengan hook menghasilkan JAR yang identik byte dengan masukan (selisih hanya nomor versi `maps.idx`); `AoFlagTest` (baru): `e.class` dengan `ao()` non-public dipulihkan identik dengan `e.class` JAR; semua tile/objek `i0` terdekode (0 null).
 - Belum diuji: build APK (tanpa Android SDK di lingkungan ini) dan simpan JAR di perangkat.
+
+## v1.9.5 (tambahan): aset `rmn.class` Stage 9
+`assets/rmn.class` diganti dengan class game yang menampilkan Units Lost dan Total Score di layar RECORD (hanya `rmn.class` yang berbeda dari JAR Stage 8). Format Custom Campaign dan patcher tidak berubah.
