@@ -409,6 +409,11 @@ public class EditorActivity extends Activity implements MapView.Listener {
                 .setView(sv)
                 .setPositiveButton("Terapkan", null)      // real handler below: the form stays open when refused
                 .setNegativeButton("Batal", null)
+                .setNeutralButton("Pesan & pembicara", new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface d, int w) {
+                        MessageDialog.show(EditorActivity.this, m, view, info);
+                    }
+                })
                 .create();
         dlg.setCanceledOnTouchOutside(false);             // a stray tap must not throw away typed text
         dlg.show();

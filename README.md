@@ -521,3 +521,12 @@ Pasangan game: `AoW_2_GL.jar` terbaru (Stage 6 sampai 8: save SELECT MAP / RANDO
 
 ## v1.9.5 (tambahan): aset `rmn.class` Stage 9
 `assets/rmn.class` diganti dengan class game yang menampilkan Units Lost dan Total Score di layar RECORD (hanya `rmn.class` yang berbeda dari JAR Stage 8). Format Custom Campaign dan patcher tidak berubah.
+
+## v1.9.6: Editor tabel pesan (dialog op 28) dan pembicara
+- Buka **Text** (Text briefing), lalu tekan **Pesan & pembicara**. Terapkan dulu ketikan di Text briefing; yang belum diterapkan tidak ikut terbawa.
+- Tiap pesan = satu nilai A pada op 28. Tiap baris punya teks dan pembicara: General William Norman (0), Senator Heinrich Seiler (1), Captain Steve Roger (2), Assistant Natalie (3).
+- **Naik/Turun** menukar urutan baris di dalam satu pesan. **+ Baris / Hapus** mengubah jumlah dialog (minimal 1 baris per pesan). **+ Pesan / Hapus pesan akhir** mengubah jumlah pesan.
+- Batas per peta: **10 pesan** dan total **20 baris** (dihitung dari ukuran array game). Ukuran file map tetap dibatasi 20.000 byte.
+- Menambah atau menghapus baris di tengah menggeser nomor `String` di Text briefing.
+- Tabel di-set per peta. Field 2 byte sebelum tabel dibaca lalu dibuang oleh game, jadi dibiarkan.
+- Tes desktop: `tools/test/MessageTest.java <file map>` (diuji pada `map1`: tulis ulang tanpa perubahan byte-identik, pesan 4 dijadikan 8 baris). Dialog baru belum di-build sebagai APK dan belum diuji di game.

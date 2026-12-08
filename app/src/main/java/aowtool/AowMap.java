@@ -408,6 +408,16 @@ public class AowMap {
     public List<String> briefing() { return structured ? Briefing.strings(rest) : null; }
 
     /** Replaces the briefing strings (same count). Returns null when done, otherwise the reason it was refused. */
+    /** Replaces the message table (dialog lines and speakers); returns null or the reason for refusing. */
+    public String setMessages(List<List<Briefing.Line>> msgs) {
+        byte[] n = Briefing.withMessages(rest, msgs);
+        if (!structured || n == null) return "Ditolak: maks 10 pesan / 20 baris, tiap pesan minimal 1 baris, tanpa karakter |";
+        int size = toBytes().length + n.length - rest.length;
+        if (size > MAX_FILE_BYTES && n.length > rest.length) return "Ukuran map " + size + " byte, melewati batas game";
+        rest = n;
+        return null;
+    }
+
     public String setBriefing(List<String> s) {
         List<String> old = briefing();
         if (old == null) return "Teks briefing peta ini tidak dikenali";
