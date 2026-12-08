@@ -85,7 +85,7 @@ public class PatcherTest {
 
         // ---- 3. tanpa campaign
         LinkedHashMap<String, byte[]> n1 = copy(raw);
-        new CustomCampaignPatcher(null, rmn, ccamp).apply(n1);
+        new CustomCampaignPatcher((CustomCampaign) null, rmn, ccamp).apply(n1);
         ok(same(n1, raw, true), "campaign null: JAR tak berubah");
         n1 = copy(raw);
         new CustomCampaignPatcher(new CustomCampaign(), rmn, ccamp).apply(n1);

@@ -11,7 +11,7 @@ Edit Map Art of War 2 - Global Liberation (.jar), tambah map baru, dan patch JAR
 3. **Map baru**: pilih **Buat dari awal...** (isi nama, lebar, tinggi 20-120 sel, dan tileset; map kosong yang bisa diedit) atau **Salin dari map...** (salin map yang ada lalu bisa diedit).
 4. **Simpan JAR** -> jalankan JAR hasilnya di J2ME Loader.
 
-Tombol layar utama (v1.9.3, urut): **1. Buka JAR**, **2. Edit map langsung (tanpa JAR)**, **3. Custom Campaign (daftar campaign)**, **4. Map baru**, **5. Import map**, **6. Simpan JAR hasil edit**.
+Tombol layar utama (v1.9.4, urut): **1. Buka JAR**, **2. Edit map langsung (tanpa JAR)**, **3. Custom Campaign (daftar campaign)**, **4. Map baru**, **5. Import map**, **6. Simpan JAR hasil edit**.
 
 ## Bangunan dan unit
 - **Bangunan** dibaca dari data peta (tipe, posisi, grup AI) dan digambar dengan sprite aslinya. Tipe 0-7 = pemain (kotak ungu; tipe 7 = peluncur rudal), 8-14 = musuh (kotak hijau).
@@ -498,3 +498,15 @@ Pasangan game Stage 4 (`AoW_2_GL_Custom_multi.jar`): satu JAR bisa berisi 1..8 c
 - Nama campaign: huruf besar, maks. 15 huruf, hanya A-Z 0-9 spasi . , ! ? : - ' / ( ) (aturan sama dengan game; pratinjau nama di dialog Ganti nama).
 - **Progres pemain terikat pada nomor urut** (RMS `aow2cc`, `aow2cc2`, ...). Menggeser atau menghapus campaign yang sudah pernah dimainkan memindahkan progresnya ke campaign lain; daftar menampilkan nama store progres tiap campaign.
 - Kode: `aowtool.CampaignSet` (BARU, pure Java), `aowtool.CustomCampaignPatcher` (konstruktor baru `(CampaignSet, rmn, CCamp)`; yang lama tetap ada), `CustomCampaign.toResources(meta, prefix)` / `parse(src, meta)`, `com.aowmaps.CampaignListActivity` (BARU), `Session.campaigns` + `Session.campaign` (selalu campaign yang dipilih). Tes desktop: `tools/test/CampaignSetTest.java`.
+
+## Penyesuaian ke game Stage 5.1 (v1.9.4)
+Pasangan game: `AoW_2_GL_RestartFix2.jar` (Stage 5 save terpisah per menu + perbaikan Restart Custom Campaign).
+- **Aset**: `assets/rmn.class` dan `assets/crk/CCamp.class` diganti dengan class Stage 5.1 (identik byte dengan isi `AoW_2_GL_RestartFix2.jar`). Perbaikan Restart (kartu MISSION saat Pause > Restart > OK, `J[99]` tak pernah null) dan save terpisah per menu ikut tertanam di setiap JAR yang disimpan editor.
+- **`CustomCampaignPatcher.patchEClass`** kini juga menerapkan patch save terpisah (port Java `tools/savesplit.py`): `e.an()` / `e.ao()` memanggil `rmn.svn` / `rmn.ldn`. Tanpa ini, `rmn.class` baru bertemu `e.class` lama: save tidak terpisah per menu. `e.class` baru dengan `rmn.class` lama = `NoSuchMethodError` saat SAVE; patcher selalu mengganti ketiganya bersama. Idempoten.
+- **`patchS0`**: id 40 "Delete Map" -> "Random Map" (judul layar CONTINUE / NEW GAME RANDOM MAP), idempoten.
+- JAR Stage 4 (`AoW_2_GL_Custom_multi.jar`) dan JAR Stage 5 / 5.1 sama-sama bisa dibuka dan disimpan; hasilnya identik byte untuk `e.class`, `a`, `0/s0`, `rmn.class`, `crk/CCamp.class`, `cc/*`.
+- **Uji desktop** (`tools/test/`): `Stage5Test` (8 butir), `Stage5JarTest` (4 butir), `CampaignSetTest`; semua lulus. Pakai:
+  `java -cp <aowtool>:<test> Stage5Test <e.class sebelum Stage 5> AoW_2_GL_RestartFix2.jar`
+  `java -cp <aowtool>:<test> Stage5JarTest AoW_2_GL_RestartFix2.jar <e.class sebelum Stage 5> app/src/main/assets/rmn.class app/src/main/assets/crk/CCamp.class [hasil.jar]`
+  (`PatcherTest` dibutuhkan sebagai pustaka oleh `Stage5JarTest`; perbaikan kecil: konstruktor `null` ambigu.)
+- Belum diuji: build APK (tanpa Android SDK di lingkungan ini), dan simpan JAR dari editor di perangkat.

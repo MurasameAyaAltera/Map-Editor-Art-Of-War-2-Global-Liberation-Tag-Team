@@ -10,8 +10,8 @@ android {
         applicationId 'com.aowmod.gl.mapeditor'
         minSdk 21
         targetSdk 34
-        versionCode 50
-        versionName '1.9.3'
+        versionCode 51
+        versionName '1.9.4'
     }
     // Kunci tanda tangan tetap dari GitHub Secrets (disiapkan oleh .github/workflows/build.yml); tidak disimpan di repo.
     // Build lokal tanpa variabel SIGNING_KEYSTORE memakai kunci debug biasa.
@@ -27,7 +27,7 @@ android {
             }
         }
     }
-    // nama file APK hasil build: AoW2-GL-Map-Editor-v1.4.2-debug.apk
+    // nama file APK hasil build: AoW2-GL-MapEditor-v1.4.2-debug.apk
     applicationVariants.all { variant ->
         variant.outputs.all {
             outputFileName = "AoW2-GL-MapEditor-v${variant.versionName}-${variant.buildType.name}.apk"

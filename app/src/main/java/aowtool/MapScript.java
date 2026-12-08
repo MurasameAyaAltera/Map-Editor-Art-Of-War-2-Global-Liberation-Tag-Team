@@ -430,7 +430,7 @@ public final class MapScript {
             case 24: return new int[]{0, 1, 2, 51, 52};
             case 25: return new int[]{0, 1, 51, 52};
             case 26: return range(0, 3);
-            case 28: return new int[]{4, 5, 7, 8};
+            case 28: return range(0, MSG_MAX_A);
             case 29: return range(0, 3);
             case 30: return range(0, 2);
             case 33: return new int[]{0, 1, 8, 9, 15, 17, 18, 19, 21, 22, 23, 29, 80, 100, 150, 200};
@@ -458,7 +458,8 @@ public final class MapScript {
             case 24: return winRuleLabel(a);
             case 25: return loseRuleLabel(a);
             case 26: return "titik kumpul ke-" + a + " (maks 4 per grup)";
-            case 28: case 34: case 39: return "pesan nomor " + a + " + dasar misi (teks belum dipetakan)";
+            case 28: return op28Label(a);
+            case 34: case 39: return "pesan nomor " + a + " + dasar misi (teks belum dipetakan)";
             case 29: return "disimpan sebagai offset teks layar (dugaan: teks tujuan misi); peta bawaan memakai 0-3; pesan #50 tetap tampil";
             case 30: return a == 0 ? "kedua kelas pabrik" : a == 1 ? "hanya " + PROD_BLD[0] : "hanya " + PROD_BLD[1];
             case 31: return "diabaikan";
@@ -471,6 +472,40 @@ public final class MapScript {
                     + "event sesudah Op 27 itu dilewati, lalu izin dihapus";
             default: return "arti belum dipastikan";
         }
+    }
+
+    // ------------------------------------------------------------------ op 28: message table
+    //
+    // Read from h.D() (op 28 stores fg = A + fj), e.<init> (fj = message base of the mission index u) and a.i() (the
+    // message table is section 139 of resource "d": 33 cumulative line offsets = 32 messages numbered 0..31, 95 lines in
+    // all). Message fg shows lines [off[fg], off[fg+1]). A message that does not exist (fg >= 32) shows nothing useful.
+
+    /** Number of text lines of message 0..31 (differences of the offsets 0,3,13,14,17,18,22,28,31,35,37,...,95). */
+    private static final int[] MSG_LINES = {
+            3, 10, 1, 3, 1, 4, 6, 3, 4, 2, 3, 3, 1, 12, 1, 2,
+            1, 2, 4, 1, 4, 1, 4, 2, 3, 2, 2, 1, 2, 1, 1, 5};
+
+    /** Message base fj for mission index u = 0..6 (any other u uses 32 = no messages). */
+    private static final int[] MSG_BASE = {1, 11, 15, 18, 20, 26, 28};
+
+    /** Largest A that is a valid message in at least one mission block (block of u = 0: messages 1..10). */
+    private static final int MSG_MAX_A = 9;
+
+    /** Describes op 28 value A: which message it is in each mission block and how many lines it has. */
+    private static String op28Label(int a) {
+        StringBuilder sb = new StringBuilder();
+        for (int u = 0; u < MSG_BASE.length; u++) {
+            int next = u + 1 < MSG_BASE.length ? MSG_BASE[u + 1] : MSG_LINES.length;
+            int fg = MSG_BASE[u] + a;
+            if (fg >= next) continue;
+            if (sb.length() > 0) sb.append("; ");
+            sb.append("dasar ").append(MSG_BASE[u]).append(" (misi ").append(u).append("): pesan ")
+              .append(fg).append(", ").append(MSG_LINES[fg]).append(" baris");
+        }
+        if (sb.length() == 0)
+            return "TIDAK VALID: tidak ada pesan " + a + " di blok misi mana pun (maks A = " + MSG_MAX_A
+                    + "); game membaca di luar tabel pesan";
+        return sb.toString() + " (teks barisnya belum dipetakan)";
     }
 
     // ------------------------------------------------------------------ op 24 / 25: win and lose rules
