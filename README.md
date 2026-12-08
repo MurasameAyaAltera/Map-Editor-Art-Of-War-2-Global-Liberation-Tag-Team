@@ -11,6 +11,8 @@ Edit Map Art of War 2 - Global Liberation (.jar), tambah map baru, dan patch JAR
 3. **Map baru**: pilih **Buat dari awal...** (isi nama, lebar, tinggi 20-120 sel, dan tileset; map kosong yang bisa diedit) atau **Salin dari map...** (salin map yang ada lalu bisa diedit).
 4. **Simpan JAR** -> jalankan JAR hasilnya di J2ME Loader.
 
+Tombol layar utama (v1.9.3, urut): **1. Buka JAR**, **2. Edit map langsung (tanpa JAR)**, **3. Custom Campaign (daftar campaign)**, **4. Map baru**, **5. Import map**, **6. Simpan JAR hasil edit**.
+
 ## Bangunan dan unit
 - **Bangunan** dibaca dari data peta (tipe, posisi, grup AI) dan digambar dengan sprite aslinya. Tipe 0-7 = pemain (kotak ungu; tipe 7 = peluncur rudal), 8-14 = musuh (kotak hijau).
   - **Tembok** (1x1): tipe 15-19 = pemain, 25-29 = musuh. Disimpan di daftar bangunan yang sama dan tidak memakai batas 50 bangunan per pihak.
@@ -72,8 +74,8 @@ Edit Map Art of War 2 - Global Liberation (.jar), tambah map baru, dan patch JAR
 Tombol **Random** (baris bawah). Centang yang mau diacak, boleh satu atau semuanya. Satu kali acak = satu langkah Undo. Seed yang sama pada map dan pengaturan yang sama memberi hasil yang sama.
 - **Terrain**: rumput muda/tua, tanah, dan air dengan tile peralihan asli (tileset 0 dan 1). Area bangunan, spawn unit, dan zona tembok diratakan; zona basis AI dijaga tanpa air. Tanpa centang Objek, objek lama yang jatuh di air atau menimpa bangunan dihapus.
 - **Object**: kumpulan hutan, gunung/batu, dan pohon lepas. "Hapus objek lama" juga mengubah tile dasar hutan/gunung lama menjadi rumput.
-- **Bangunan**: pihak, jumlah (maks 50 per pihak), ganti atau tambah. Tanpa pilihan area, bangunan ditaruh di sekitar basis lama; turret cenderung di depan. Barak/Pabrik diberi jalan keluar. Tembok dan zona tembok tidak diubah. Zona AI tidak dipindah, jadi basis yang ditaruh jauh dari basis lama bisa berperilaku lain.
-- **Rally Point**: mengisi daftar `iJ` (1-4 titik per grup). Menurut kode game (`h.J()`), daftar ini adalah **titik kumpul** unit dari Barak/Pabrik musuh grup tersebut, dibagikan bergiliran per bangunan; bukan rute yang dilalui berurutan.
+- **Bangunan**: pihak, jumlah (maks 50 per pihak), ganti atau tambah. Tanpa pilihan area, bangunan ditaruh di sekitar basis lama; turret cenderung di depan. Barracks/Factory diberi jalan keluar. Tembok dan zona tembok tidak diubah. Zona AI tidak dipindah, jadi basis yang ditaruh jauh dari basis lama bisa berperilaku lain.
+- **Rally Point**: mengisi daftar `iJ` (1-4 titik per grup). Menurut kode game (`h.J()`), daftar ini adalah **titik kumpul** unit dari Barracks/Factory musuh grup tersebut, dibagikan bergiliran per bangunan; bukan rute yang dilalui berurutan.
 - **Jarak aman musuh dari pemain** (slider, bawaan 20 sel, 0 = tanpa batas): bangunan musuh dan titik kumpul pasukan musuh tidak ditaruh lebih dekat dari jarak ini (garis lurus) ke bangunan atau spawn pemain; saat mengacak bangunan pemain, jarak yang sama dijaga terhadap musuh. Sebelumnya titik kumpul bisa jatuh 1 sel dari pemain dan bangunan musuh 2-4 sel. Kalau areanya terlalu sempit sehingga kurang dari 90% bangunan muat, jarak diturunkan bertahap (selisih 4 sel) sampai muat, tidak pernah di bawah 8 sel; hasil acak melaporkan jarak terdekat yang tercapai. Grup AI yang tidak punya tempat sejauh itu dibiarkan seperti semula. Spawn unit dari skrip peta tidak digeser.
 - Titik yang tadinya tersambung lewat darat (spawn unit, bangunan) dijaga tetap tersambung. Skrip spawn, zona AI, gelombang, dan briefing tidak diubah.
 - Tes desktop: `tools/test/RandomGenTest <folder hasil ekstrak jar> [jumlah seed]`.
@@ -325,7 +327,7 @@ Fitur:
 ## v1.7.2: Random sekarang ikut membuat ulang Route, jadi Route tidak lagi tertinggal di tempat lama setelah peta diacak.
 Cara kerjanya
 - Centang "Rally Point + Route musuh" (sebelumnya hanya "Rally Point musuh"). Route dibuat setelah terrain, objek, dan bangunan baru selesai, jadi sesuai peta hasil acak.
-- Tiap grup yang punya Barak/Pabrik mendapat route baru dengan pola seperti map bawaan. Route mulai agak jauh dari base grup itu, punya 1–2 titik tengah, dan berakhir dekat bangunan pemain. Semua titik dan jalur antartitiknya hanya melewati sel yang benar-benar bisa dilalui (bukan air, objek, atau bangunan).
+- Tiap grup yang punya Barracks/Factory mendapat route baru dengan pola seperti map bawaan. Route mulai agak jauh dari base grup itu, punya 1–2 titik tengah, dan berakhir dekat bangunan pemain. Semua titik dan jalur antartitiknya hanya melewati sel yang benar-benar bisa dilalui (bukan air, objek, atau bangunan).
 - Jumlah route per grup dipertahankan, maksimal 4. Grup yang sebelumnya tidak punya route diberi 2.
 - Route antar-route dibuat melewati jalur yang berbeda-beda supaya tidak menumpuk.
 - Kalau sebuah grup tidak menemukan jalan yang cocok, route lamanya dibiarkan. Hasil acak menampilkan baris laporan, misalnya "Route serang (jalur gelombang): grup 0: 3 route".
@@ -393,14 +395,14 @@ Memperbaiki galat saat **Simpan JAR**: "Peta berisi bangunan ungu versi pemain (
 ## v1.8.1: Nama OP 20, OP 21, dan OP 22 pada dialog Script
 
 ### OP 20 (AI: atur unit produksi grup)
-- Semua nilai **A** pada OP 20 sekarang punya nama. Tulisan "nama unit belum dipastikan" dihapus. Contoh: `32 - Barak: Infantry | Infantry Center: Assault Ranger | 10 unit`.
+- Semua nilai **A** pada OP 20 sekarang punya nama. Tulisan "nama unit belum dipastikan" dihapus. Contoh: `32 - Barracks: Infantry | Infantry Center: Assault Ranger | 10 unit`.
 - Dibaca dari bytecode `h.B()` (OP 20 menyimpan `iw[kelas][grup]`) dan `h.J()` (loop produksi AI), serta tabel di resource `a` (blob 110-115) pada JAR Global Liberation EN. Bukan dari editor lain.
 - Cara baca **A = kelas x 30 + kode** (kode 0-11):
-  - **Kelas**: 0 = kedua kelas sekaligus (kode yang sama untuk keduanya), 1 = Barak / Infantry Center, 2 = Pabrik / Vehicle Factory. Sebelumnya disebut "tier", padahal di game ini kelas bangunan produksi, bukan tingkat teknologi. OP 30 memakai kelas yang sama (A = 0 hapus keduanya).
+  - **Kelas**: 0 = kedua kelas sekaligus (kode yang sama untuk keduanya), 1 = Barracks / Infantry Center, 2 = Factory / Vehicle Factory. Sebelumnya disebut "tier", padahal di game ini kelas bangunan produksi, bukan tingkat teknologi. OP 30 memakai kelas yang sama (A = 0 hapus keduanya).
   - **Kode / 3** memilih rentang unit, dan unit tiap gelombang dipilih acak dari rentang itu:
-    - Barak: 0 = Infantry, 1 = Grenadier, 2 = Sniper, 3 = acak ketiganya.
-    - Pabrik: 0 = Coyote / Ironclad, 1 = Ironclad / Rhino, 2 = Rhino / Porcupine, 3 = acak keempatnya.
-  - **Kode % 3** memilih jumlah unit per gelombang: Barak 3 / 6 / 10, Pabrik 2 / 4 / 6 (dikali faktor kesulitan / 10).
+    - Barracks: 0 = Infantry, 1 = Grenadier, 2 = Sniper, 3 = acak ketiganya.
+    - Factory: 0 = Coyote / Ironclad, 1 = Ironclad / Rhino, 2 = Rhino / Porcupine, 3 = acak keempatnya.
+  - **Kode % 3** memilih jumlah unit per gelombang: Barracks 3 / 6 / 10, Factory 2 / 4 / 6 (dikali faktor kesulitan / 10).
   - Infantry Center / Vehicle Factory milik musuh (patch produksi AI di bawah) memakai urutan menu yang sama untuk unit pemain: Assault Ranger / Heavy Assault / Flamethrower, dan TM-40 Fortress / T-21 Hammer / T-22 Zeus / Missile Launcher. Nama keduanya ditulis di label.
 - Kode di atas 11 atau kelas di atas 2 tetap ditandai "di luar pola".
 - Kode (A) yang dipakai 15 peta bawaan: 1-7, 9-11, 31-41, dan 60-71. Semuanya cocok dengan pola ini.
@@ -423,10 +425,10 @@ Memperbaiki galat saat **Simpan JAR**: "Peta berisi bangunan ungu versi pemain (
 - Paket `aowtool` dikompilasi dengan javac JDK 21, nilai OP 20 / 21 / 22 pada 15 peta bawaan semuanya cocok dengan pola di atas, dan `PowerTest` pada JAR GL EN lolos (528 run, 0 pengecualian). Bagian Android (`EditorActivity`, `MapView`) belum dikompilasi, dan uji di perangkat belum dilakukan untuk versi ini.
 
 ## Produksi AI untuk bangunan tipe pemain milik musuh (Infantry Center / Vehicle Factory)
-- Game asli hanya membuat AI musuh memproduksi unit dari Barak / Pabrik merah (tipe 10 / 11). Patch `ClassPatcher.patchEnemyProduction` (class `h`, tiga titik: `h.J` dua kali, `h.p`, `h.q`; teknik goto ke blok di akhir kode, tidak ada offset yang bergeser) membuat Infantry Center (tipe 2) dan Vehicle Factory (tipe 3) berflag musuh (id UI 102 / 103) ikut memproduksi. Sisi musuh memakai tech level 1 tetap untuk kategori itu (Infantry Center: unit 0-2, Vehicle Factory: unit 3-6); pemain tidak berubah.
+- Game asli hanya membuat AI musuh memproduksi unit dari Barracks / Factory merah (tipe 10 / 11). Patch `ClassPatcher.patchEnemyProduction` (class `h`, tiga titik: `h.J` dua kali, `h.p`, `h.q`; teknik goto ke blok di akhir kode, tidak ada offset yang bergeser) membuat Infantry Center (tipe 2) dan Vehicle Factory (tipe 3) berflag musuh (id UI 102 / 103) ikut memproduksi. Sisi musuh memakai tech level 1 tetap untuk kategori itu (Infantry Center: unit 0-2, Vehicle Factory: unit 3-6); pemain tidak berubah.
 - Penanda: konstanta `aowmod.enemyprod`. `hasEnemyProduction` juga mengenali JAR yang sudah dipatch dengan teknik yang sama tanpa penanda (`hasNativeEnemyProduction`). Pola byte dicari tepat sekali per titik dan field `gE`, `a`, `a.fh`, `b`, `e.bm` dicek lewat constant pool; kalau tidak cocok `IOException` dan class tidak diubah.
 - `JarProject.write` memasang patch ini di `h.class` setelah patch spawn. Kegagalan hanya jadi error kalau ada peta dengan tipe 2 / 3 berflag musuh (`hasEnemyProducers`).
-- Random Generator: kotak centang "Campur bangunan tipe pemain untuk musuh" (sisi Musuh) menambah id 101, 102, 103, 105, 107 ke campuran. HQ (100), Tech Research (104) dan Spy Satellite (106) sengaja tidak dicampur. Generator musuh dihitung sebagai pembangkit di `balancePower` / `powerBalance`. Rally Point dan Route menganggap Barak / Pabrik merah **dan** Infantry Center / Vehicle Factory berflag musuh sebagai pabrik grup. Byte grup tidak lagi membawa bit 0x80 ke bangunan baru (`AowMap.groupOf`).
+- Random Generator: kotak centang "Campur bangunan tipe pemain untuk musuh" (sisi Musuh) menambah id 101, 102, 103, 105, 107 ke campuran. HQ (100), Tech Research (104) dan Spy Satellite (106) sengaja tidak dicampur. Generator musuh dihitung sebagai pembangkit di `balancePower` / `powerBalance`. Rally Point dan Route menganggap Barracks / Factory merah **dan** Infantry Center / Vehicle Factory berflag musuh sebagai pabrik grup. Byte grup tidak lagi membawa bit 0x80 ke bangunan baru (`AowMap.groupOf`).
 - Info peta (`MapInfo`): peringatan bila ada bangunan produksi musuh tipe pemain, dan bila grupnya tidak punya event op 20 ("AI: atur jenis unit produksi grup") karena produksi digerakkan oleh `iw[kelas][grup]` dari event itu (bukan op 27; op 27 = spawn unit). Produksi juga butuh listrik musuh cukup.
 - Tes: `tools/test4/` (`T.java` patcher byte-per-byte, `RT.java` RandomGen, `RC.java` regresi, `JT.java` JarProject end-to-end, `unpatch.py` rekonstruksi h.class asli).
 
@@ -451,7 +453,7 @@ Pilihan di dialog Acak sekarang **River**, **Mountain**, **Forest**, dan **Deser
 
 
 ## Custom Campaign (v1.9.0, Editor Stage 1)
-Tombol **6. Custom Campaign** di layar utama membuka editor kampanye kustom untuk `AoW_2_GL_cc9.jar`. Penulisan ke JAR lewat tombol 5 dikerjakan di Editor Stage 2 (lihat bagian di bawah).
+Tombol **3. Custom Campaign** di layar utama membuka editor kampanye kustom untuk `AoW_2_GL_cc9.jar`. Penulisan ke JAR lewat tombol 6 dikerjakan di Editor Stage 2 (lihat bagian di bawah).
 - **Format** (identik dengan JAR): `cc/c` = `u8 versi(1)`, `u8 N(1..20)`, `UTF intro`, N x (`UTF judul`, `UTF briefing`, `UTF "cc/m"+k`); `cc/m1..mN` = `[u16 panjang][byte peta]`, panjang data <= 19900 B (file <= 19902 B).
 - **Buka JAR** (tombol 1) otomatis membaca `cc/c` + `cc/mK` bila ada (toast "Custom Campaign terdeteksi"). JAR tanpa campaign tidak mengubah campaign yang sedang diedit.
 - **Tab Intro**: kolom Intro Story + pratinjau layar J2ME (15 huruf/baris, 6 baris/layar, digulir 3 baris per ketukan seperti game).
@@ -464,7 +466,7 @@ Tombol **6. Custom Campaign** di layar utama membuka editor kampanye kustom untu
 
 
 ## Custom Campaign ke JAR (v1.9.1, Editor Stage 2)
-Tombol **5. Simpan JAR hasil edit** kini menanamkan Custom Campaign ke JAR bila `Session.campaign` punya minimal satu misi. Tanpa campaign (atau tanpa misi) JAR ditulis persis seperti sebelumnya.
+Tombol **6. Simpan JAR hasil edit** kini menanamkan Custom Campaign ke JAR bila `Session.campaign` punya minimal satu misi. Tanpa campaign (atau tanpa misi) JAR ditulis persis seperti sebelumnya.
 - **Sebelum menyimpan**: `CustomCampaign.errors()` dicek saat tombol ditekan (dan sekali lagi saat berkas tujuan dipilih). Bila ada kesalahan (peta > 19900 B, misi tanpa peta, header peta tidak cocok, dst.) muncul dialog berbahasa Indonesia dan penyimpanan dibatalkan; peringatan (`warnings()`) tidak memblokir, jumlahnya ditampilkan di toast sukses. Dengan campaign, JAR dirakit di memori dulu sehingga kegagalan patch tidak meninggalkan berkas setengah jadi.
 - **`aowtool.CustomCampaignPatcher`** (pure Java, dipasang lewat `JarProject.WriteHook`; byte `rmn.class` dan `crk/CCamp.class` diberikan `MainActivity` dari `assets/rmn.class` dan `assets/crk/CCamp.class`, Java v49 tanpa StackMapTable, identik dengan isi `AoW_2_GL_cc9.jar`):
   1. buang semua `cc/*` lama, tulis `cc/c` + `cc/m1..mN` (`CustomCampaign.toResources()`), timpa `rmn.class` dan `crk/CCamp.class`;
@@ -478,3 +480,21 @@ Tombol **5. Simpan JAR hasil edit** kini menanamkan Custom Campaign ke JAR bila 
   (argumen: JAR mentah tanpa campaign, JAR referensi cc9, tiga berkas aset, dua berkas keluaran). Hasil terakhir (JAR mentah `AoW_2_GL.jar` asli): semua lulus; `e.class`, `a`, `0/s0`, `rmn.class`, `crk/CCamp.class`, `cc/*` identik byte dengan `AoW_2_GL_cc9.jar` (selisih hanya `maps.idx`), dan `e`, `rmn`, `crk.CCamp` lolos `java -Xverify:all`. Memeriksa identik-dengan-cc9, idempoten (2x patch, patch pada cc9), campaign null/kosong/tak valid, misi berkurang (cc/m* lama terhapus), alur `JarProject.write` dua putaran.
 - Catatan: `Session.campaign` kosong (0 misi) berarti tidak ada perubahan; `cc/*` yang sudah ada di JAR yang dibuka dibiarkan. Untuk melepas campaign dari JAR, pakai JAR asli.
 - Status: `aowtool/` dan `MainActivity` dikompilasi tanpa error terhadap stub Android; build Gradle/GitHub Actions dan uji di perangkat atau emulator belum dilakukan.
+
+## Perbaikan HANG Custom Campaign (v1.9.2)
+- **Gejala:** JAR yang disimpan dari Map Editor (dengan Custom Campaign) HANG lagi: CUSTOM CAMPAIGN -> NEW CAMPAIGN kembali ke CUSTOM GAME lalu tombol tidak merespons.
+- **Penyebab:** `assets/rmn.class` dan `assets/crk/CCamp.class` masih versi `AoW_2_GL_cc9` / `AoW_2_GL_Custom.jar` (sebelum perbaikan). `CustomCampaignPatcher` menimpa kedua class itu ke setiap JAR hasil simpan, sehingga perbaikan di game ikut tertimpa. Pada versi lama, `CCamp.difficulty()` mengubah `sel` menjadi 0..4 (kesulitan terakhir dari RMS), sedangkan kotak ASK hanya punya 2 item: `ArrayIndexOutOfBoundsException` di thread game, DIFFICULTY tak terpasang, tombol ditelan.
+- **Perbaikan:** kedua aset diganti dengan class dari `AoW_2_GL_Custom_fix.jar` (`CCamp.difficulty()` tidak lagi mengubah `sel`; `rmn.ccBox(ASK)` menjepit indeks ke 0/1). Kode Java editor tidak berubah.
+- **Uji:** `PatcherTest` dengan `AoW_2_GL_Custom_fix.jar` sebagai masukan: `e.class`, `a`, `0/s0`, `rmn.class`, `crk/CCamp.class`, `cc/*` hasil patch identik byte dengan jar fix; patch kedua tidak mengubah apa pun; `JarProject.write` dua putaran identik. Catatan: 4 butir uji yang mengasumsikan JAR mentah dan referensi 3 misi tidak relevan untuk masukan ini (jar fix sudah terpatch dan berisi 10 misi).
+- JAR lama yang sudah terlanjur disimpan dari editor v1.9.1 atau lebih lama perlu disimpan ulang dari v1.9.2 (class lama tertanam di dalamnya).
+
+
+## Multi Custom Campaign (v1.9.3, Editor Stage 5)
+Pasangan game Stage 4 (`AoW_2_GL_Custom_multi.jar`): satu JAR bisa berisi 1..8 campaign dan game menampilkan layar daftar di CUSTOM GAME > CUSTOM CAMPAIGN.
+- Tombol **3. Custom Campaign** kini membuka **daftar campaign** (`CampaignListActivity`). Ketuk campaign = layar edit intro + misi yang lama (`CampaignActivity`, header "Campaign k/n: NAMA"). Tahan lama = menu: Edit, Ganti nama, Geser atas/bawah, Duplikasi, Ekspor (.aowcc satu campaign), Hapus.
+- **+ Campaign**: kosong, impor dari berkas (.aowcc/.zip/.jar; kalau berisi banyak campaign, pilih satu atau semua), atau ambil dari JAR yang dibuka. Maks. 8.
+- **Proyek...** (di daftar): Simpan semua campaign (.aowcc multi), Muat semua (ganti daftar), Muat ulang semua dari JAR. Proyek multi = ZIP dengan susunan resource yang sama dengan JAR (`cc/i`, `cc/c`, `cc/m*`, `cc/c2`, `cc/m2_*`); editor lama membacanya sebagai campaign 1. Menu Proyek... di layar edit misi tetap bekerja untuk campaign yang sedang dibuka saja.
+- **Buka JAR** membaca `cc/i` + semua campaign (tanpa `cc/i` = satu campaign dari `cc/c`). **Simpan JAR** (tombol 6) menulis SEMUA campaign: `cc/i` (hanya bila >= 2 campaign), campaign 1 = `cc/c` + `cc/m<j>`, campaign k >= 2 = `cc/c<k>` + `cc/m<k>_<j>`. Semua resource campaign lama di JAR diganti, jadi campaign yang dihapus di editor ikut hilang dari JAR. Satu campaign saja = keluaran identik dengan Stage 2..4 (tanpa `cc/i`).
+- Nama campaign: huruf besar, maks. 15 huruf, hanya A-Z 0-9 spasi . , ! ? : - ' / ( ) (aturan sama dengan game; pratinjau nama di dialog Ganti nama).
+- **Progres pemain terikat pada nomor urut** (RMS `aow2cc`, `aow2cc2`, ...). Menggeser atau menghapus campaign yang sudah pernah dimainkan memindahkan progresnya ke campaign lain; daftar menampilkan nama store progres tiap campaign.
+- Kode: `aowtool.CampaignSet` (BARU, pure Java), `aowtool.CustomCampaignPatcher` (konstruktor baru `(CampaignSet, rmn, CCamp)`; yang lama tetap ada), `CustomCampaign.toResources(meta, prefix)` / `parse(src, meta)`, `com.aowmaps.CampaignListActivity` (BARU), `Session.campaigns` + `Session.campaign` (selalu campaign yang dipilih). Tes desktop: `tools/test/CampaignSetTest.java`.
