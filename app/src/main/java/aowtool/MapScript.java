@@ -508,7 +508,7 @@ public final class MapScript {
     // own menu (Barracks: Infantry, Grenadier, Sniper; Factory: Coyote, Ironclad, Rhino, Porcupine). An enemy Infantry
     // Center / Vehicle Factory (ClassPatcher.patchEnemyProduction) uses the same places for the player's units.
 
-    private static final String[] PROD_BLD = {"Barak / Infantry Center", "Pabrik / Vehicle Factory"};
+    private static final String[] PROD_BLD = {"Barracks / Infantry Center", "Factory / Vehicle Factory"};
     private static final String[][] PROD_RED = {{"Infantry", "Grenadier", "Sniper"},
             {"Coyote", "Ironclad", "Rhino", "Porcupine"}};
     private static final String[][] PROD_BLUE = {{"Assault Ranger", "Heavy Assault", "Flamethrower"},
@@ -526,7 +526,7 @@ public final class MapScript {
         return set.size() > 1 ? "acak {" + sb + "}" : sb.toString();
     }
 
-    /** Name of an op 20 code, e.g. "Barak: Infantry | Infantry Center: Assault Ranger | 10 unit". */
+    /** Name of an op 20 code, e.g. "Barracks: Infantry | Infantry Center: Assault Ranger | 10 unit". */
     public static String productionLabel(int a) {
         int c = a / TIER_STEP, v = a % TIER_STEP;
         if (c >= TIERS || v >= UNITS_PER_TIER) return "di luar pola kode unit (nama belum dipastikan)";

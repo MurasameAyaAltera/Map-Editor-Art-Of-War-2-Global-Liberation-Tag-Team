@@ -14,7 +14,7 @@ import java.util.Map;
  * Port byte-demi-byte dari tools/pubflag.py, tools/fixdm.py dan tools/patch_res.py (AoW_2_GL_CC_src9). Semua langkah IDEMPOTEN:
  * JAR yang sudah dipatch dibiarkan apa adanya, dan hasil patch kedua identik dengan patch pertama.
  *
- *  1. cc/* lama dibuang, cc/c + cc/m1..mN dari {@link CustomCampaign#toResources()} ditulis; rmn.class dan crk/CCamp.class ditimpa.
+ *  1. cc/c + cc/m<k> (campaign 1) lama dibuang, cc/c + cc/m1..mN dari {@link CustomCampaign#toResources()} ditulis (cc/i dan campaign 2.. dibiarkan); rmn.class dan crk/CCamp.class ditimpa.
  *  2. e.class: method al()V, c(B)V, a(I)V, j()V, aj()V jadi public; awal dm(Ld;IIII)V disisipi "if (id &lt; 0) id &amp;= 255" (13 byte).
  *  3. resource 0/s0: + "Random Map|Custom Campaign|Record|" (id 128..130).
  *  4. resource a: potongan 80..83 (menu CUSTOM GAME = SELECT MAP, RANDOM MAP, CUSTOM CAMPAIGN, RECORD).
@@ -28,6 +28,8 @@ public final class CustomCampaignPatcher implements JarProject.WriteHook {
     static final String S0_ADD = "Random Map|Custom Campaign|Record|";
 
     private final CustomCampaign campaign;
+    /** Mode multi campaign (Editor Stage 5): bila tidak null, SEMUA resource campaign di JAR diganti oleh isi set ini. */
+    private final CampaignSet set;
     private final byte[] rmnClass, ccampClass;
 
     /**
@@ -37,8 +39,25 @@ public final class CustomCampaignPatcher implements JarProject.WriteHook {
      */
     public CustomCampaignPatcher(CustomCampaign campaign, byte[] rmnClass, byte[] ccampClass) {
         this.campaign = campaign;
+        this.set = null;
         this.rmnClass = rmnClass;
         this.ccampClass = ccampClass;
+    }
+
+    /**
+     * Multi campaign: cc/i, cc/c, cc/c2.., cc/m.., cc/m2_.. lama di JAR dibuang semuanya, lalu diganti oleh isi {@code set}
+     * (campaign yang sudah dihapus di editor ikut hilang dari JAR).
+     */
+    public CustomCampaignPatcher(CampaignSet set, byte[] rmnClass, byte[] ccampClass) {
+        this.campaign = null;
+        this.set = set;
+        this.rmnClass = rmnClass;
+        this.ccampClass = ccampClass;
+    }
+
+    /** True bila hook mode multi akan mengubah JAR (minimal satu campaign punya misi). */
+    public static boolean active(CampaignSet s) {
+        return s != null && s.hasContent();
     }
 
     /** True bila hook akan mengubah JAR (ada campaign dengan minimal satu misi). */
@@ -47,13 +66,13 @@ public final class CustomCampaignPatcher implements JarProject.WriteHook {
     }
 
     public void apply(LinkedHashMap<String, byte[]> o) throws IOException {
-        if (!active(campaign)) return;                       // edit map biasa: JAR ditulis seperti semula
-        List<String> err = campaign.errors();
+        if (set != null ? !active(set) : !active(campaign)) return;   // edit map biasa: JAR ditulis seperti semula
+        List<String> err = set != null ? set.errors() : campaign.errors();
         if (!err.isEmpty()) throw new IOException("Custom Campaign belum valid: " + err.get(0)
                 + (err.size() > 1 ? " (+" + (err.size() - 1) + " masalah lain)" : ""));
         checkClass(rmnClass, "rmn.class");
         checkClass(ccampClass, "crk/CCamp.class");
-        LinkedHashMap<String, byte[]> res = campaign.toResources();
+        LinkedHashMap<String, byte[]> res = set != null ? set.toResources() : campaign.toResources();
 
         byte[] e = o.get(ECLASS), s0 = o.get(RES_S0), a = o.get(RES_A);
         if (e == null) throw new IOException("JAR tidak punya e.class: bukan JAR Art of War 2 Global Liberation yang dikenal");
@@ -66,11 +85,23 @@ public final class CustomCampaignPatcher implements JarProject.WriteHook {
         o.put(RMN, rmnClass);                                // timpa / tambah (posisi entri lama dipertahankan)
         o.put(CCAMP, ccampClass);
         for (Iterator<Map.Entry<String, byte[]>> it = o.entrySet().iterator(); it.hasNext();)
-            if (it.next().getKey().startsWith("cc/")) it.remove();   // sisa cc/m* campaign lama
+            if (set != null ? CampaignSet.isCampaignRes(it.next().getKey()) : isFirstCampaignRes(it.next().getKey())) it.remove();
+            // mode satu campaign: hanya cc/c + cc/m<k> campaign 1 lama; cc/i dan campaign 2.. dibiarkan. Mode multi: semua resource campaign diganti.
         o.putAll(res);
         o.put(ECLASS, ne);
         o.put(RES_S0, ns0);
         o.put(RES_A, na);
+    }
+
+    /**
+     * Multi campaign (game Stage 4): cc/i = daftar campaign; campaign 1 = cc/c + cc/m<angka> (yang dibaca dan ditulis editor ini),
+     * campaign ke-k (k >= 2) = cc/c<k> + cc/m<k>_<angka>. Editor hanya mengganti campaign 1, jadi campaign lain di JAR tidak ikut terhapus.
+     */
+    static boolean isFirstCampaignRes(String k) {
+        if (k.equals("cc/c")) return true;
+        if (!k.startsWith("cc/m") || k.length() == 4) return false;
+        for (int i = 4; i < k.length(); i++) if (k.charAt(i) < '0' || k.charAt(i) > '9') return false;
+        return true;
     }
 
     private static void checkClass(byte[] c, String name) throws IOException {

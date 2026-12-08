@@ -30,6 +30,49 @@ final class Session {
     static aowtool.CustomCampaign campaign;
 
     /**
+     * Semua campaign (Editor Stage 5, multi campaign). {@link #campaign} selalu menunjuk campaign ke-{@link #campaignIdx}
+     * di sini (atau null bila kumpulan kosong), jadi layar edit misi dan canvas tidak perlu tahu ada banyak campaign.
+     */
+    static aowtool.CampaignSet campaigns;
+    static int campaignIdx;
+
+    /** Kumpulan campaign; dibuat (satu campaign kosong) bila belum ada. */
+    static aowtool.CampaignSet set() {
+        if (campaigns == null) {
+            campaigns = new aowtool.CampaignSet();
+            // campaign yang mungkin sudah dibuat oleh kode lama lewat Session.campaign dipakai sebagai campaign 1
+            campaigns.items.add(new aowtool.CampaignSet.Entry("", campaign != null ? campaign : new aowtool.CustomCampaign()));
+            campaignIdx = 0;
+            campaign = campaigns.items.get(0).cc;
+        }
+        return campaigns;
+    }
+
+    /** Pilih campaign idx sebagai yang diedit layar misi. */
+    static void select(int idx) {
+        aowtool.CampaignSet s = set();
+        if (s.items.isEmpty()) { campaignIdx = 0; campaign = null; return; }
+        if (idx < 0) idx = 0;
+        if (idx >= s.items.size()) idx = s.items.size() - 1;
+        campaignIdx = idx;
+        campaign = s.items.get(idx).cc;
+    }
+
+    /** Ganti seluruh kumpulan (muat JAR / proyek) dan pilih campaign pertama. */
+    static void setCampaigns(aowtool.CampaignSet s) {
+        campaigns = s;
+        select(0);
+    }
+
+    /** Ganti isi campaign yang sedang diedit (Muat proyek / Muat ulang dari JAR / Campaign baru) tanpa mengubah nama dan urutan. */
+    static void replaceCurrent(aowtool.CustomCampaign c) {
+        aowtool.CampaignSet s = set();
+        if (s.items.isEmpty()) s.items.add(new aowtool.CampaignSet.Entry("", c));
+        else s.items.get(Math.min(campaignIdx, s.items.size() - 1)).cc = c;
+        select(campaignIdx);
+    }
+
+    /**
      * State of the map being edited as it was when the editor opened it, so "Buang" can undo every edit.
      * Static so it survives the editor being recreated (e.g. screen rotation).
      */

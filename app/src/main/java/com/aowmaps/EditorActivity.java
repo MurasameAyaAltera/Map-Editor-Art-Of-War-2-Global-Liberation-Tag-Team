@@ -1524,7 +1524,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
         final CheckBox cPaths = check(form, "Rally Point + Route musuh", last.paths);
         LinearLayout s4 = section(form, cPaths);
         TextView pathHint = new TextView(this);
-        pathHint.setText("Titik ini tempat berkumpul unit baru dari Barak/Pabrik musuh. Hanya grup yang punya Barak/Pabrik yang diubah.");
+        pathHint.setText("Titik ini tempat berkumpul unit baru dari Barracks/Factory musuh. Hanya grup yang punya Barracks/Factory yang diubah.");
         pathHint.setTextSize(12);
         s4.addView(pathHint);
         final SeekBar sPoints = slider(s4, "Titik per grup", "", 1, AowMap.MAX_PATH_POINTS, last.pathPoints);

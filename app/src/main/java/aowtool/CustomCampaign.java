@@ -252,6 +252,11 @@ public final class CustomCampaign {
 
     /** Isi file cc/c. Nama resource peta selalu ditulis ulang berurutan: cc/m1 .. cc/mN. */
     public byte[] encodeMeta() throws IOException {
+        return encodeMeta(MAP_PREFIX);
+    }
+
+    /** Isi file meta dengan resource peta {@code mapPrefix}1 .. {@code mapPrefix}N (campaign ke-k >= 2: "cc/m<k>_"). */
+    public byte[] encodeMeta(String mapPrefix) throws IOException {
         if (missions.isEmpty()) throw new IOException("Belum ada misi");
         if (missions.size() > MAX_MISSIONS) throw new IOException("Misi lebih dari " + MAX_MISSIONS);
         ByteArrayOutputStream bo = new ByteArrayOutputStream();
@@ -263,7 +268,7 @@ public final class CustomCampaign {
             CampaignMission m = missions.get(k - 1);
             d.writeUTF(m.title);
             d.writeUTF(m.briefing);
-            d.writeUTF(MAP_PREFIX + k);
+            d.writeUTF(mapPrefix + k);
         }
         d.flush();
         return bo.toByteArray();
@@ -274,11 +279,16 @@ public final class CustomCampaign {
      * Melempar IOException bila {@link #errors()} tidak kosong.
      */
     public LinkedHashMap<String, byte[]> toResources() throws IOException {
+        return toResources(META, MAP_PREFIX);
+    }
+
+    /** Seperti {@link #toResources()} dengan nama resource meta dan awalan peta sendiri (campaign ke-k >= 2 di multi campaign). */
+    public LinkedHashMap<String, byte[]> toResources(String metaName, String mapPrefix) throws IOException {
         List<String> err = errors();
         if (!err.isEmpty()) throw new IOException(err.get(0) + (err.size() > 1 ? " (+" + (err.size() - 1) + " masalah lain)" : ""));
         LinkedHashMap<String, byte[]> o = new LinkedHashMap<String, byte[]>();
-        o.put(META, encodeMeta());
-        for (int k = 1; k <= missions.size(); k++) o.put(MAP_PREFIX + k, missions.get(k - 1).mapFile());
+        o.put(metaName, encodeMeta(mapPrefix));
+        for (int k = 1; k <= missions.size(); k++) o.put(mapPrefix + k, missions.get(k - 1).mapFile());
         return o;
     }
 
@@ -293,20 +303,25 @@ public final class CustomCampaign {
 
     /** Membaca campaign dari cc/c + cc/mK. Melempar IOException bila cc/c tidak ada / versi tidak dikenal / tidak ada misi utuh. */
     public static CustomCampaign parse(Source src) throws IOException {
-        byte[] c = src.get(META);
-        if (c == null) throw new IOException("Tidak ada cc/c (bukan Custom Campaign)");
+        return parse(src, META);
+    }
+
+    /** Seperti {@link #parse(Source)} untuk resource meta bernama {@code metaName} (mis. "cc/c2"). Nama peta diambil dari isi meta. */
+    public static CustomCampaign parse(Source src, String metaName) throws IOException {
+        byte[] c = src.get(metaName);
+        if (c == null) throw new IOException("Tidak ada " + metaName + " (bukan Custom Campaign)");
         DataInputStream in = new DataInputStream(new ByteArrayInputStream(c));
         int ver;
         try {
             ver = in.readUnsignedByte();
         } catch (EOFException ex) {
-            throw new IOException("cc/c kosong");
+            throw new IOException(metaName + " kosong");
         }
-        if (ver != VERSION) throw new IOException("Versi cc/c " + ver + " tidak dikenal (harus " + VERSION + ")");
+        if (ver != VERSION) throw new IOException("Versi " + metaName + " " + ver + " tidak dikenal (harus " + VERSION + ")");
         CustomCampaign cc = new CustomCampaign();
         int n = in.readUnsignedByte();
         if (n > MAX_MISSIONS) {
-            cc.loadWarnings.add("cc/c berisi " + n + " misi; game hanya membaca " + MAX_MISSIONS + ". Sisanya diabaikan.");
+            cc.loadWarnings.add(metaName + " berisi " + n + " misi; game hanya membaca " + MAX_MISSIONS + ". Sisanya diabaikan.");
             n = MAX_MISSIONS;
         }
         cc.intro = in.readUTF();
@@ -317,7 +332,7 @@ public final class CustomCampaign {
                 b = in.readUTF();
                 r = in.readUTF();
             } catch (IOException ex) {
-                cc.loadWarnings.add("cc/c terpotong setelah misi " + k + "; hanya " + k + " misi utuh yang dimuat.");
+                cc.loadWarnings.add(metaName + " terpotong setelah misi " + k + "; hanya " + k + " misi utuh yang dimuat.");
                 break;
             }
             byte[] mf = src.get(r);
@@ -327,7 +342,7 @@ public final class CustomCampaign {
                 cc.loadWarnings.add("Misi " + (k + 1) + ": header panjang peta '" + r + "' tidak cocok dengan ukuran file.");
             cc.missions.add(new CampaignMission(t, b, mf));
         }
-        if (cc.missions.isEmpty()) throw new IOException("cc/c tidak berisi misi yang utuh");
+        if (cc.missions.isEmpty()) throw new IOException(metaName + " tidak berisi misi yang utuh");
         return cc;
     }
 

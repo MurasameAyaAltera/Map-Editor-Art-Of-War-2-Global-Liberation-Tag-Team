@@ -156,7 +156,7 @@ public class AowMap {
     /** Hit points of building kinds 0..14, read from the game's resource "a" (offset 3091). */
     private static final int[] HP = {250, 120, 120, 150, 100, 250, 120, 160, 250, 120, 150, 120, 120, 180, 160};
     private static final String[] NAME_ID = {"Command Center", "Generator", "Infantry Center", "Vehicle Factory",
-            "Tech Research", "Battle Bunker", "Spy Satalite", "Missile Turret", "Headquarters", "Power Plant", "Barracks",
+            "Tech Research", "Battle Bunker", "Spy Satellite", "Missile Turret", "Headquarters", "Power Plant", "Barracks",
             "Factory", "Laboratory", "Bunker", "Tower"};
     /** Russian in-game names; "" where the name was not confirmed. */
     private static final String[] NAME_RU = {"\u041a\u043e\u043c\u0430\u043d\u0434\u043d\u044b\u0439 \u0446\u0435\u043d\u0442\u0440",

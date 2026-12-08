@@ -1774,7 +1774,7 @@ public final class RandomGen {
                     + Math.min(o.safeGap, MIN_SAFE_GAP) + " sel dari pemain";
         report.add(sb.length() > 0 ? "Jalur serang (titik kumpul): " + sb + note
                 : skipped.length() > 0 ? "Jalur serang: tidak diubah" + note
-                : "Jalur serang: tidak diubah, tidak ada Barak/Pabrik musuh yang punya jalan keluar");
+                : "Jalur serang: tidak diubah, tidak ada Barracks/Factory musuh yang punya jalan keluar");
     }
 
     // ------------------------------------------------------------------ attack routes ("route serang")
@@ -1810,7 +1810,7 @@ public final class RandomGen {
     }
 
     /**
-     * The routes the AI waves walk: every group that has a Barak/Pabrik gets new routes that start a bit out from its
+     * The routes the AI waves walk: every group that has a Barracks/Factory gets new routes that start a bit out from its
      * base and end near the player's buildings, over ground units can really walk (after the new terrain, objects
      * and buildings). Each route has a start, one or two middle points and an end, like the stock maps. The number of
      * routes of a group is kept (2 for a group that had none); a group that cannot get a route keeps its old ones.

@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import aowtool.AowMap;
+import aowtool.CampaignSet;
 import aowtool.CampaignMission;
 import aowtool.CustomCampaign;
 import aowtool.JarProject;
@@ -48,7 +49,7 @@ public class CampaignActivity extends Activity {
     private static final int REQ_MAP_FILE = 21, REQ_PROJ_SAVE = 22, REQ_PROJ_LOAD = 23;
 
     private CustomCampaign cc;
-    private TextView status, issues;
+    private TextView head, status, issues;
     private Button tabIntro, tabMisi;
     private ScrollView panelIntro;
     private LinearLayout panelMisi;
@@ -68,7 +69,8 @@ public class CampaignActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Session.init(this);
-        if (Session.campaign == null) Session.campaign = new CustomCampaign();
+        Session.set();
+        if (Session.campaign == null) Session.replaceCurrent(new CustomCampaign());
         cc = Session.campaign;
 
         LinearLayout root = new LinearLayout(this);
@@ -81,7 +83,7 @@ public class CampaignActivity extends Activity {
             }
         });
 
-        TextView head = new TextView(this);
+        head = new TextView(this);
         head.setText("Custom Campaign");
         head.setTextSize(18);
         head.setTypeface(Typeface.DEFAULT_BOLD);
@@ -177,8 +179,8 @@ public class CampaignActivity extends Activity {
         TextView foot = new TextView(this);
         foot.setTextSize(11);
         foot.setTextColor(0xFF666666);
-        foot.setText("Campaign disimpan di memori aplikasi selama aplikasi terbuka. Gunakan Proyek... > Simpan proyek untuk menyimpannya sebagai file. "
-                + "Penulisan campaign ke JAR (tombol 5) menyusul di tahap berikutnya.");
+        foot.setText("Campaign disimpan di memori aplikasi selama aplikasi terbuka. Proyek... > Simpan proyek menyimpan campaign INI saja sebagai file; "
+                + "simpan semua campaign sekaligus lewat daftar campaign. Tombol 6 di layar utama menulis semua campaign ke JAR.");
         root.addView(foot);
 
         setContentView(root);
@@ -202,6 +204,7 @@ public class CampaignActivity extends Activity {
     protected void onResume() {
         super.onResume();
         cc = Session.campaign;
+        if (cc == null) { finish(); return; }
         refresh();
     }
 
@@ -242,6 +245,10 @@ public class CampaignActivity extends Activity {
 
     /** Menyegarkan status, daftar kesalahan, daftar misi, dan isi tab Intro (setelah campaign diganti). */
     private void refresh() {
+        CampaignSet cs = Session.set();
+        head.setText(cs.size() > 1
+                ? "Campaign " + (Session.campaignIdx + 1) + "/" + cs.size() + ": " + cs.shownName(Math.min(Session.campaignIdx, cs.size() - 1))
+                : "Custom Campaign");
         if (!etIntro.getText().toString().equals(cc.intro)) {
             syncingIntro = true;
             etIntro.setText(cc.intro);
@@ -773,11 +780,16 @@ public class CampaignActivity extends Activity {
         final JarProject p = Session.project;
         if (p == null) { toast("Belum ada JAR yang dibuka."); return; }
         final String[] err = new String[1];
-        final CustomCampaign fresh = CustomCampaign.fromJar(p, err);
-        if (fresh == null) {
+        final CampaignSet found = CampaignSet.fromJar(p, err);
+        if (found == null) {
             toast(err[0] != null ? "Campaign di JAR rusak: " + err[0] : "JAR yang dibuka tidak punya Custom Campaign (cc/c).");
             return;
         }
+        if (Session.campaignIdx >= found.size()) {
+            toast("JAR hanya berisi " + found.size() + " campaign; campaign " + (Session.campaignIdx + 1) + " tidak ada di sana.");
+            return;
+        }
+        final CustomCampaign fresh = found.items.get(Session.campaignIdx).cc;
         confirmReplace(new Runnable() {
             public void run() { install(fresh); }
         });
@@ -803,8 +815,8 @@ public class CampaignActivity extends Activity {
     }
 
     private void install(CustomCampaign fresh) {
-        Session.campaign = fresh;
-        cc = fresh;
+        Session.replaceCurrent(fresh);
+        cc = Session.campaign;
         refresh();
         if (!fresh.loadWarnings.isEmpty()) {
             StringBuilder sb = new StringBuilder();
@@ -876,7 +888,11 @@ public class CampaignActivity extends Activity {
             new Thread(new Runnable() {
                 public void run() {
                     try {
-                        final CustomCampaign fresh = CustomCampaign.readZip(readAll(getContentResolver().openInputStream(uri)));
+                        CampaignSet loaded = CampaignSet.readZip(readAll(getContentResolver().openInputStream(uri)));
+                        final CustomCampaign fresh = loaded.items.get(0).cc;
+                        if (loaded.size() > 1)
+                            fresh.loadWarnings.add("Berkas ini berisi " + loaded.size() + " campaign; hanya campaign pertama yang dimuat ke sini. "
+                                    + "Untuk memuat semuanya pakai Proyek... di daftar campaign.");
                         runOnUiThread(new Runnable() { public void run() { install(fresh); } });
                     } catch (Exception ex) {
                         toast("Gagal memuat proyek: " + ex.getMessage());
