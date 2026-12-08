@@ -61,6 +61,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
     private TextView info, title;
     private LinearLayout palette;
     private static final int REQ_EXPORT = 11;
+    private static final int REQ_PNG = 12;
     private static final int[] PATH_COLORS = {0xFFE53935, 0xFF8E24AA, 0xFFFB8C00};
     private final Button[] modeBtns = new Button[MapView.MODE_COUNT];
     private final Button[] pathBtns = new Button[3];
@@ -172,11 +173,21 @@ public class EditorActivity extends Activity implements MapView.Listener {
             public void onClick(View v) { infoDialog(); }
         });
 
+        Button btnPng = new Button(this);
+        btnPng.setText("PNG");
+        btnPng.setTextSize(11);
+        btnPng.setAllCaps(false);
+        btnPng.setBackgroundColor(0xFFCCCCCC);
+        btnPng.setTextColor(Color.BLACK);
+        btnPng.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { exportPng(); }
+        });
+
         // Menu: 5 columns, 4 rows
         //   Inspect | ID      | Terrain  | Pipette | Bucket
         //   Object+ | Object- | Build+   | Build-  | Edit
         //   Move    | Remove  | Unit     | R-Point | Route
-        //   Script  | Zone    | Text     | Info    | (empty, same colour as the menu)
+        //   Script  | Zone    | Text     | Info    | PNG
         LinearLayout modes = new LinearLayout(this);
         addMode(modes, "Inspect", MapView.PAN);
         modes.addView(btnIds, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -207,9 +218,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
         addMode(modes4, "Zone", MapView.ZONE);
         modes4.addView(btnText, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         modes4.addView(btnInfo, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        View empty = new View(this);                      // the free fifth cell: same colour as the menu buttons
-        empty.setBackgroundColor(0xFFCCCCCC);
-        modes4.addView(empty, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+        modes4.addView(btnPng, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(modes4);
 
         PaletteScroll hs = new PaletteScroll(this);
@@ -257,7 +266,7 @@ public class EditorActivity extends Activity implements MapView.Listener {
         });
         btnPalette.setEnabled(art != null);
         addBtn(bottom2, "Random", new View.OnClickListener() { public void onClick(View v) { randomDialog(); } });
-        addBtn(bottom2, ccIdx >= 0 ? "Simpan Misi" : direct ? "Save" : "Export", new View.OnClickListener() { public void onClick(View v) { exportMap(); } });
+        addBtn(bottom2, ccIdx >= 0 ? "Save" : direct ? "Save" : "Export", new View.OnClickListener() { public void onClick(View v) { exportMap(); } });
         addBtn(bottom2, "Done", new View.OnClickListener() { public void onClick(View v) { done(); } });
         root.addView(bottom2);
 
@@ -1311,6 +1320,41 @@ public class EditorActivity extends Activity implements MapView.Listener {
         startActivityForResult(i, REQ_EXPORT);
     }
 
+    /** PNG: menyimpan seluruh gambar map sesuai tampilan aktif (lapisan ID / Unit / Route / Zone / Script yang menyala ikut tergambar). */
+    private void exportPng() {
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("image/png");
+        String base = entry.name == null ? "map" : entry.name.replaceAll("[^\\p{L}\\p{N} ._-]", "").trim();
+        if (base.length() == 0) base = "map";
+        i.putExtra(Intent.EXTRA_TITLE, base + ".png");
+        startActivityForResult(i, REQ_PNG);
+    }
+
+    private void writePng(final Uri uri) {
+        final android.graphics.Bitmap bmp = view.renderFull(12000000L);   // digambar di UI thread (cat dipakai bersama), dikompres di thread lain
+        if (bmp == null) { toast("Gagal membuat gambar PNG (memori kurang)."); return; }
+        new Thread(new Runnable() {
+            public void run() {
+                String msg;
+                try {
+                    OutputStream out = getContentResolver().openOutputStream(uri);
+                    try {
+                        if (!bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)) throw new IOException("kompres PNG gagal");
+                    } finally {
+                        out.close();
+                    }
+                    msg = "PNG tersimpan (" + bmp.getWidth() + "x" + bmp.getHeight() + " px).";
+                } catch (Exception ex) {
+                    msg = "Gagal menyimpan PNG: " + ex;
+                }
+                bmp.recycle();
+                final String m = msg;
+                runOnUiThread(new Runnable() { public void run() { toast(m); } });
+            }
+        }).start();
+    }
+
     /** Proyek sumber gambar dan tabel blokir: untuk misi campaign, JAR yang dibuka bila ada (mod boleh mengganti gambar). */
     private JarProject gameSource() {
         return (ccIdx >= 0 && Session.project != null) ? Session.project : project;
@@ -1357,6 +1401,10 @@ public class EditorActivity extends Activity implements MapView.Listener {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_PNG) {
+            if (res == RESULT_OK && data != null && data.getData() != null) writePng(data.getData());
+            return;
+        }
         if (req != REQ_EXPORT) return;
         if (res != RESULT_OK || data == null || data.getData() == null) { closeAfterExport = false; return; }
         final Uri uri = data.getData();

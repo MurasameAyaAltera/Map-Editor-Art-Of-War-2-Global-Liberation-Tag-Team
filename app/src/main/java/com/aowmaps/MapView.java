@@ -372,22 +372,60 @@ public class MapView extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        c.drawColor(0xFF222222);
-        if (map == null) return;
+        if (map == null) { c.drawColor(0xFF222222); return; }
         if (!fitted && getWidth() > 0) onSizeChanged(getWidth(), getHeight(), 0, 0);
+        drawAll(c, getWidth(), getHeight(), false);
+    }
+
+    /**
+     * PNG export: renders the WHOLE map exactly as the editor shows it now (terrain, objects, buildings, and whichever of
+     * ID / Unit / Route / R-Point / Script / Zone overlays are active) into a new bitmap, independent of zoom and pan.
+     * Cell width is 30 px (native sprite size) and shrinks only when the image would exceed maxPix pixels.
+     * Returns null when there is no map or memory is short. Call on the UI thread (shares the paint objects).
+     */
+    public Bitmap renderFull(long maxPix) {
+        if (map == null) return null;
+        final int pad = 3;                                  // cells of margin: sprites stick out of the map edge
+        float cw = 30f;
+        while (cw > 4f && (long) Math.round((map.width + 2 * pad) * cw)
+                * Math.round((map.height + 2 * pad) * cw * ASPECT) > maxPix) cw -= 1f;
+        final float chh = cw * ASPECT;
+        int w = Math.round((map.width + 2 * pad) * cw), h = Math.round((map.height + 2 * pad) * chh);
+        Bitmap bmp;
+        try {
+            bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        } catch (OutOfMemoryError e) {
+            return null;
+        }
+        float sCell = cell, sOffX = offX, sOffY = offY;
+        try {
+            cell = cw; offX = pad * cw; offY = pad * chh;
+            drawAll(new Canvas(bmp), w, h, true);
+        } finally {
+            cell = sCell; offX = sOffX; offY = sOffY;
+            invalidate();
+        }
+        return bmp;
+    }
+
+    private int drawW, drawH;                               // size of the surface being drawn (the view, or the export bitmap)
+
+    private void drawAll(Canvas c, int vw, int vh, boolean export) {
+        c.drawColor(0xFF222222);
+        drawW = vw; drawH = vh;
 
         final float cw = cell, chh = cell * ASPECT;
         final int ts = map.tileset;
         final boolean useArt = art != null && art.isReady(ts);
         int x0 = Math.max(0, (int) Math.floor(-offX / cw));
         int y0 = Math.max(0, (int) Math.floor(-offY / chh));
-        int x1 = Math.min(map.width, (int) Math.ceil((getWidth() - offX) / cw));
-        int y1 = Math.min(map.height, (int) Math.ceil((getHeight() - offY) / chh));
+        int x1 = Math.min(map.width, (int) Math.ceil((vw - offX) / cw));
+        int y1 = Math.min(map.height, (int) Math.ceil((vh - offY) / chh));
         final float s = cw / 30f;
 
         long pix = (long) Math.round((map.width + 2 * CACHE_PAD) * cw) * Math.round((map.height + 2 * CACHE_PAD) * chh);
         boolean drawn = false;
-        if (useArt && !cacheFailed && pix <= CACHE_MAX_PIX) {
+        if (!export && useArt && !cacheFailed && pix <= CACHE_MAX_PIX) {
             int key = staticKey(ts, useArt);
             // during a pinch keep scaling the old bitmap; rebuild once the gesture is over (onScaleEnd)
             if (cache == null || key != cacheKey || (cacheCell != cw && !scaler.isInProgress())) rebuildCache(cw, key, ts);
@@ -401,7 +439,7 @@ public class MapView extends View {
             }
         }
         if (!drawn) {
-            final boolean bitmaps = useArt && (long) (x1 - x0) * (y1 - y0) <= MAX_BITMAP_CELLS;
+            final boolean bitmaps = useArt && (export || (long) (x1 - x0) * (y1 - y0) <= MAX_BITMAP_CELLS);
             paintStatic(c, offX, offY, cw, x0, y0, x1, y1, bitmaps);
         }
 
@@ -615,7 +653,7 @@ public class MapView extends View {
      */
     private void drawZones(Canvas c, float cw, float chh) {
         text.setTextSize(Math.max(9f, Math.min(cw, chh * 1.4f) * 0.55f));
-        final int vw = getWidth(), vh = getHeight();
+        final int vw = drawW, vh = drawH;
         for (int i = 0; i < zones.size(); i++) {
             int[] z = zones.get(i);
             float l = offX + z[2] * cw, t = offY + z[3] * chh, r = offX + (z[2] + z[4]) * cw, b = offY + (z[3] + z[5]) * chh;
