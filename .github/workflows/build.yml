@@ -35,5 +35,5 @@ jobs:
         run: gradle assembleDebug --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: GL Map Editpr
+          name: GL Map Editor
           path: app/build/outputs/apk/debug/*.apk
