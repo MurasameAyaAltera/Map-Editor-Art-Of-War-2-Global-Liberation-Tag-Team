@@ -530,3 +530,9 @@ Pasangan game: `AoW_2_GL.jar` terbaru (Stage 6 sampai 8: save SELECT MAP / RANDO
 - Menambah atau menghapus baris di tengah menggeser nomor `String` di Text briefing.
 - Tabel di-set per peta. Field 2 byte sebelum tabel dibaca lalu dibuang oleh game, jadi dibiarkan.
 - Tes desktop: `tools/test/MessageTest.java <file map>` (diuji pada `map1`: tulis ulang tanpa perubahan byte-identik, pesan 4 dijadikan 8 baris). Dialog baru belum di-build sebagai APK dan belum diuji di game.
+
+## v1.9.7: Menu PNG (export gambar map)
+- Tombol **PNG** ada di baris menu ke-4, setelah **Info**. Menyimpan SELURUH gambar map sesuai tampilan aktif ke file PNG (pilih lokasi lewat dialog simpan sistem).
+- Lapisan yang sedang menyala ikut tergambar: ID, Unit, Route, R-Point, Zone, Script (sesuai mode aktif). Zoom dan geser layar tidak memengaruhi hasil.
+- Ukuran: 30 px per sel (sprite asli), margin 3 sel agar sprite di tepi tidak terpotong. Bila gambar melebihi 12 juta piksel, ukuran sel dikecilkan otomatis.
+- Tidak mengubah map. Belum di-build sebagai APK (tanpa Android SDK di lingkungan ini); perlu dicoba di perangkat.
