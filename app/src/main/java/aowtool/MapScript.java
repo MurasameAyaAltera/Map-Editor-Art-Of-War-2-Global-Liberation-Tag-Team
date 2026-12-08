@@ -508,6 +508,48 @@ public final class MapScript {
         return sb.toString() + " (teks barisnya belum dipetakan)";
     }
 
+
+    // ------------------------------------------------------------------ op 28 / 29 with the map's own message table
+    //
+    // Observed in game: op 28 A=0 shows text string 0 of the map (speaker box), op 29 A=0 shows the same string as
+    // "Objectives". Stock maps use A = 4, 5 (strings 4..7, 8..9) and 7, 8 (strings 12..13, 14..15): A is the number of a
+    // message of the table stored after the briefing text (see {@link Briefing#messageOffsets}).
+
+    private static String msgText(AowMap m, int a) {
+        if (m == null) return null;
+        int[] off = Briefing.messageOffsets(m.rest);
+        java.util.List<String> st = m.briefing();
+        if (off == null || st == null) return null;
+        if (a < 0 || a + 1 >= off.length) return "TIDAK ADA di tabel peta ini (pesan 0-" + (off.length - 2) + ")";
+        StringBuilder sb = new StringBuilder();
+        for (int i = off[a]; i < off[a + 1] && i < st.size(); i++) {
+            if (sb.length() > 0) sb.append(" / ");
+            sb.append(st.get(i).replace(Briefing.LINE_BREAK, " ").trim());
+        }
+        String t = sb.toString();
+        if (t.length() > 110) t = t.substring(0, 107) + "...";
+        int to = off[a + 1] - 1;
+        return "teks ke-" + off[a] + (to > off[a] ? "-" + to : "") + ": \"" + t + "\"";
+    }
+
+    /** Like {@link #aValues(int)}; ops 28 and 29 offer the messages that really exist in this map's table. */
+    public static int[] aValues(int op, AowMap m) {
+        if ((op == 28 || op == 29) && m != null) {
+            int[] off = Briefing.messageOffsets(m.rest);
+            if (off != null && off.length > 1) return range(0, op == 29 ? Math.min(3, off.length - 2) : off.length - 2);
+        }
+        return aValues(op);
+    }
+
+    /** Like {@link #aLabel(int, int, int)}; ops 28 and 29 show the text of that message in this map. */
+    public static String aLabel(int op, int a, int group, AowMap m) {
+        if (op == 28 || op == 29) {
+            String t = msgText(m, a);
+            if (t != null) return (op == 28 ? "pesan " : "tujuan misi, pesan ") + a + " - " + t;
+        }
+        return aLabel(op, a, group);
+    }
+
     // ------------------------------------------------------------------ op 24 / 25: win and lose rules
     //
     // Read from h.B() (op 24 stores iq = A, op 25 stores ir = A in h.C()) and h.j(int) (called when a unit dies; gs = 1 win,

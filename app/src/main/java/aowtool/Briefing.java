@@ -102,4 +102,23 @@ public final class Briefing {
         o.write(r, tail, r.length - tail);
         return o.toByteArray();
     }
+
+    /**
+     * Message table that follows the text: n4 messages, message k = text strings [off[k], off[k+1]). Returns the n4 + 1
+     * offsets, or null when the data does not parse or the offsets are not ascending / beyond the string count.
+     */
+    public static int[] messageOffsets(byte[] r) {
+        int[] at = locate(r);
+        if (at == null) return null;
+        int q = at[0] + 2 + at[1];
+        int n4 = AowMap.u16(r, q + 2);
+        int count = split(r, at).size();
+        int[] off = new int[n4 + 1];
+        for (int i = 0; i <= n4; i++) {
+            off[i] = r[q + 6 + i] & 255;
+            if (i > 0 && off[i] < off[i - 1]) return null;
+            if (off[i] > count) return null;
+        }
+        return off;
+    }
 }

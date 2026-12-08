@@ -1141,8 +1141,8 @@ public class EditorActivity extends Activity implements MapView.Listener {
         final ChoiceField fA = new ChoiceField(this, form, "A (ketuk untuk memilih: kode unit / parameter)", "Pilih A", e0[3],
                 0, 255, true, new ChoiceField.Source() {
             private int group() { return grp[0] != null ? grp[0].get() : group0; }
-            public int[] values() { return MapScript.aValues(fOp.get()); }
-            public String label(int v) { return MapScript.aLabel(fOp.get(), v, group()); }
+            public int[] values() { return MapScript.aValues(fOp.get(), m); }
+            public String label(int v) { return MapScript.aLabel(fOp.get(), v, group(), m); }
         });
         fOp.setOnChange(new Runnable() { public void run() { fA.refresh(); } });
         final EditText fB = numField(form, "Jeda (x10 tik)", e0[4]);
