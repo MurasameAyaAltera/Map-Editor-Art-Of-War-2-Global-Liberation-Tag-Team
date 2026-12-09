@@ -83,8 +83,11 @@ public final class CustomCampaignPatcher implements JarProject.WriteHook {
         // semua patch dihitung dulu; map o baru diubah bila semuanya berhasil
         byte[] ne = patchEClass(e), ns0 = patchS0(s0), na = patchResA(a);
 
-        o.put(RMN, rmnClass);                                // timpa / tambah (posisi entri lama dipertahankan)
-        o.put(CCAMP, ccampClass);
+        boolean keepOwn = isTranslatedPatched(s0) && o.get(RMN) != null && o.get(CCAMP) != null;
+        if (!keepOwn) {                                      // JAR terjemahan yang sudah dipatch: rmn.class / CCamp.class JAR dipertahankan
+            o.put(RMN, rmnClass);                            // timpa / tambah (posisi entri lama dipertahankan)
+            o.put(CCAMP, ccampClass);
+        }
         for (Iterator<Map.Entry<String, byte[]>> it = o.entrySet().iterator(); it.hasNext();)
             if (set != null ? CampaignSet.isCampaignRes(it.next().getKey()) : isFirstCampaignRes(it.next().getKey())) it.remove();
             // mode satu campaign: hanya cc/c + cc/m<k> campaign 1 lama; cc/i dan campaign 2.. dibiarkan. Mode multi: semua resource campaign diganti.
@@ -452,7 +455,14 @@ public final class CustomCampaignPatcher implements JarProject.WriteHook {
 
     /** Teks menu: tambah "Random Map|Custom Campaign|Record|" (id 128..130). Idempoten. */
     public static byte[] patchS0(byte[] s0) throws IOException {
+        if (isTranslatedPatched(s0)) return s0;   // JAR terjemahan: sudah 131 entri, teks tambahan sudah bukan bahasa Inggris
         return fixId40(addS0(s0));
+    }
+
+    /** True bila 0/s0 sudah 131 entri (sudah dipatch) tetapi tidak berakhiran teks Inggris S0_ADD (hasil terjemahan). */
+    static boolean isTranslatedPatched(byte[] s0) throws IOException {
+        if (s0 == null || s0.length == 0 || s0[s0.length - 1] != '|' || count(s0, '|') != 131) return false;
+        return !endsWith(s0, S0_ADD.getBytes("ISO-8859-1"));
     }
 
     /** Stage 5: id 40 \"Delete Map\" (yatim sejak Stage 3) -> \"Random Map\" (panjang sama), judul layar CONTINUE/NEW GAME RANDOM MAP. Idempoten. */
