@@ -28,14 +28,8 @@ Edit Map Art of War 2 - Global Liberation (.jar), tambah map baru, dan patch JAR
  * Ukuran Peta: Maksimal 20.000 byte per peta (batas buffer RecordStore game). Gunakan tombol Info sebelum menyimpan untuk memastikan tidak ada error validasi.
  * Batas Entitas Game: Maksimal 50 bangunan per pihak (di luar tembok), 100 event skrip, 10 route (total 50 titik) per grup AI, dan 4 rally point per grup.
  * Aset & Kompatibilitas: APK sudah membawa aset grafis bawaan (i0, d0, ml), tetapi akan otomatis memprioritaskan aset dari dalam JAR jika tersedia (mendukung mod tekstur). Aplikasi menggunakan ID paket com.aowmod.gl.mapeditor.
-<details>
-<summary><b>Detail Teknis & Pengujian (Developer)</b></summary>
- * Arsitektur: Logika pemrosesan peta, patcher, dan generator acak berada di paket Java murni aowtool.*, terpisah dari UI Android (com.aowmaps.*).
- * Bytecode Patching: ClassPatcher dan CustomCampaignPatcher menyisipkan instruksi menggunakan lompatan goto di akhir metode pada aow2, e.class, dan h.class sehingga tidak menggeser offset maupun tabel eksepsi, serta bersifat idempoten (aman dijalankan berulang kali pada JAR yang sudah di-patch).
- * Pengujian Desktop: Berbagai skrip verifikasi round-trip, emulasi flag pemilik, analisis aliran data ASM, dan uji generator acak tersedia di direktori tools/test/.
-</details>
 
-Fitur Utama
+## Fitur Utama
  * Editor Peta & Visual Asli: Edit terrain, objek dekorasi, bangunan, tembok, hingga 7 misi kampanye bawaan (K1–K7). Merender sprite berlapis sesuai aslinya (termasuk warna tim ungu/hijau), dilengkapi alat Bucket, Pipette, tampilan overlay ID, Undo/Redo, serta validasi status melalui menu Info.
  * Kontrol AI & Editor Skrip:
    * Rally Point & Route: Atur titik kumpul pabrik AI dan jalur gelombang serangan (route).
