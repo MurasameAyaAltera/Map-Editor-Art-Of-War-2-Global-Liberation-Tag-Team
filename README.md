@@ -22,7 +22,7 @@ Edit Map Art of War 2 - Global Liberation (.jar), tambah map baru, dan patch JAR
  * Buka File: Pilih Buka JAR untuk memuat file game .jar, atau Edit map langsung untuk mengedit file peta tunggal.
  * Edit Peta: Ketuk sel peta untuk mengedit menggunakan toolbar 4 baris (Terrain, Object, Build, Move/Remove, Unit, R-Point, Route, Script, Zone, Text, Info, PNG). Gunakan dua jari untuk zoom dan menggeser layar.
  * Buat Konten Baru: Gunakan Map baru (buat peta kosong ukuran 20–120 sel atau salin peta yang ada) atau Custom Campaign untuk menyusun rangkaian misi kustom.
- * Simpan & Mainkan: Tekan Simpan JAR hasil edit untuk mem-patch dan mengekspor file .jar, lalu jalankan hasilnya di J2ME Loader.
+ * Simpan & Mainkan: Tekan Simpan JAR hasil edit untuk mem-patch dan mengekspor file .jar.
 
 ## Batasan & Catatan
  * Ukuran Peta: Maksimal 20.000 byte per peta (batas buffer RecordStore game). Gunakan tombol Info sebelum menyimpan untuk memastikan tidak ada error validasi.
